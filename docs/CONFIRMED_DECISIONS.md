@@ -1,0 +1,43 @@
+# Confirmed Decisions
+
+- `client_id` is globally unique and mandatory.
+- `tenant_id` is optional.
+- Reporting hierarchy is `client_id -> location_id -> group_id -> measurement_id`.
+- Physical hierarchy is `client_id -> physical_location_id -> physical_group_id -> device_id -> subdevice_id -> input_id`.
+- Location and physical location must never be unified.
+- Processing stores UTC timestamps; Measurement responses present timestamps in Measurement timezone.
+- Daily/monthly/yearly buckets use latest Measurement timezone.
+- Measurement timezone changes trigger full reaggregation and all rollup refreshes.
+- Historical ranges include both `from` and `to`.
+- Incremental Input interpolation behaviour is preserved.
+- Non-incremental Input bounded next-value behaviour is preserved.
+- Missing Input 15-minute points are absent rows, as currently.
+- Include Input initial value in aggregate value if possible.
+- Automatic Measurement uses same dependency model with one Input.
+- Measurement formula is `SUM(input_value * factor * sign)`.
+- Incremental Measurement consumption is `value_at_T+15m - value_at_T`.
+- Non-incremental Measurement consumption equals value.
+- Measurement aggregation waits for required Input 15-minute aggregates.
+- Quality is percentage `0.00–100.00`.
+- Quality is based on 15-minute points, not raw Input interval.
+- Preserve four Measurement quality fields.
+- `quality_percent` is convenience only, defaulting to min of four quality fields.
+- Incremental rollup quality denominator is expected 15-minute points.
+- Non-incremental rollup quality denominator is values_count.
+- Hourly is precomputed.
+- Any 15-minute update refreshes all higher granularities.
+- Metadata changes trigger whole-range reaggregation.
+- Input start/end changes remove/supersede data outside new valid range.
+- Measurement-only reprocess reads ClickHouse Input 15m aggregates.
+- Input-affecting reprocess reads latest canonical readings from object storage.
+- Live aggregation continues during historical reprocessing.
+- Reports serve latest available data with reprocessing status by default.
+- Download/export reports may wait for reprocessing if requested.
+- Canonical readings retained for 3 years initially.
+- Keep current + max two versions initially for audit/correction trace.
+- All aggregate granularities retained in ClickHouse for 3 years.
+- Historical processing concurrency starts at 10 Input jobs and 10 Measurement jobs.
+- If historical Input reprocessing is ongoing, overlapping dependent historical Measurement jobs wait.
+- Live Input aggregation does not block Measurement historical aggregation.
+- Flink jobs use Java 17.
+- Other services can use latest stable Java/Spring Boot, while shared libraries target Java 17.

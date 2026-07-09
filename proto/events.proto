@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package metering.aggregation.events.v1;
+
+option java_multiple_files = true;
+option java_package = "com.metering.aggregation.events.v1";
+
+message CanonicalInputReading {
+  string event_id = 1;
+  string idempotency_key = 2;
+  uint64 client_id = 3;
+  uint64 physical_location_id = 4;
+  uint64 physical_group_id = 5;
+  uint64 device_id = 6;
+  uint64 subdevice_id = 7;
+  uint64 input_id = 8;
+  string read_time_utc = 9;
+  string ingestion_time_utc = 10;
+  string value = 11;
+  string unit = 12;
+  string source_type = 13;
+  string provider_id = 14;
+  string connector_instance_id = 15;
+  string source_record_id = 16;
+  string operation = 17;
+  string raw_payload_uri = 18;
+  string raw_payload_hash = 19;
+}
+
+message InputAggregate15mUpdated {
+  string event_id = 1;
+  uint64 client_id = 2;
+  uint64 input_id = 3;
+  string read_time_utc = 4;
+  string calculation_run_id = 5;
+  uint64 calculation_version = 6;
+  string reason = 7;
+}
+
+message MeasurementAggregate15mUpdated {
+  string event_id = 1;
+  uint64 client_id = 2;
+  uint64 location_id = 3;
+  uint64 group_id = 4;
+  uint64 measurement_id = 5;
+  string read_time_utc = 6;
+  string read_time_local = 7;
+  string time_zone = 8;
+  string calculation_run_id = 9;
+  uint64 calculation_version = 10;
+  string reason = 11;
+}
+
+message ReprocessingRequested {
+  string request_id = 1;
+  uint64 client_id = 2;
+  string type = 3;
+  string reason = 4;
+  repeated uint64 input_ids = 5;
+  repeated uint64 measurement_ids = 6;
+  string from_time_utc = 7;
+  string to_time_utc = 8;
+  string triggered_by = 9;
+  bool auto_refresh_rollups = 10;
+  bool auto_reprocess_dependent_measurements = 11;
+  string priority = 12;
+}

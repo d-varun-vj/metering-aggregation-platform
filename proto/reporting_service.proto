@@ -1,0 +1,177 @@
+syntax = "proto3";
+
+package metering.aggregation.reporting.v1;
+
+option java_multiple_files = true;
+option java_package = "com.metering.aggregation.reporting.v1";
+option java_outer_classname = "ReportingServiceProto";
+
+service ReportingService {
+  rpc GetInputValues(GetInputValuesRequest) returns (GetInputValuesResponse);
+  rpc GetMeasurementReadings(GetMeasurementReadingsRequest) returns (GetMeasurementReadingsResponse);
+  rpc GetMeasurementConsumptions(GetMeasurementConsumptionsRequest) returns (GetMeasurementConsumptionsResponse);
+  rpc GetMeasurementData(GetMeasurementDataRequest) returns (GetMeasurementDataResponse);
+  rpc GetMeasurementAggregates(GetMeasurementAggregatesRequest) returns (GetMeasurementAggregatesResponse);
+  rpc StreamMeasurementAggregates(GetMeasurementAggregatesRequest) returns (stream MeasurementAggregateBatch);
+  rpc CreateReportExport(CreateReportExportRequest) returns (CreateReportExportResponse);
+  rpc GetReportExportStatus(GetReportExportStatusRequest) returns (GetReportExportStatusResponse);
+  rpc StreamReportExport(GetReportExportRequest) returns (stream ReportFileChunk);
+}
+
+message TimeRange {
+  string from_inclusive = 1;
+  string to_inclusive = 2;
+}
+
+message QualityFields {
+  double value_interpolated_quality_percent = 1;
+  double value_incomplete_quality_percent = 2;
+  double consumption_interpolated_quality_percent = 3;
+  double consumption_incomplete_quality_percent = 4;
+  double quality_percent = 5;
+}
+
+message InputValuePoint {
+  string read_time_utc = 1;
+  string read_time_local = 2;
+  string time_zone = 3;
+  double value = 4;
+  bool interpolated = 5;
+}
+
+message MeasurementPoint {
+  string read_time = 1;       // Measurement timezone presentation.
+  string read_time_utc = 2;   // Optional/debug.
+  string time_zone = 3;
+  double value = 4;
+  double consumption = 5;
+  QualityFields quality = 6;
+}
+
+message MeasurementAggregatePoint {
+  string bucket_start = 1;      // Measurement timezone presentation.
+  string bucket_start_utc = 2;  // Optional/debug.
+  string bucket_end = 3;
+  string time_zone = 4;
+  double value = 5;
+  double consumption = 6;
+  double min_consumption_by_read_time = 7;
+  double min_consumption = 8;
+  double max_consumption = 9;
+  double avg_consumption = 10;
+  uint32 values_count = 11;
+  QualityFields quality = 12;
+}
+
+message GetInputValuesRequest {
+  uint64 client_id = 1;
+  repeated uint64 input_ids = 2;
+  TimeRange range = 3;
+}
+
+message GetInputValuesResponse {
+  repeated InputSeries series = 1;
+}
+
+message InputSeries {
+  uint64 input_id = 1;
+  repeated InputValuePoint values = 2;
+}
+
+message GetMeasurementReadingsRequest {
+  uint64 client_id = 1;
+  repeated uint64 measurement_ids = 2;
+  TimeRange range = 3;
+  bool allow_incomplete = 4;
+}
+
+message GetMeasurementReadingsResponse {
+  repeated MeasurementSeries series = 1;
+}
+
+message GetMeasurementConsumptionsRequest {
+  uint64 client_id = 1;
+  repeated uint64 measurement_ids = 2;
+  TimeRange range = 3;
+  bool allow_incomplete = 4;
+}
+
+message GetMeasurementConsumptionsResponse {
+  repeated MeasurementSeries series = 1;
+}
+
+message GetMeasurementDataRequest {
+  uint64 client_id = 1;
+  repeated uint64 measurement_ids = 2;
+  TimeRange range = 3;
+  bool allow_incomplete = 4;
+}
+
+message GetMeasurementDataResponse {
+  repeated MeasurementSeries series = 1;
+}
+
+message MeasurementSeries {
+  uint64 measurement_id = 1;
+  uint64 location_id = 2;
+  uint64 group_id = 3;
+  repeated MeasurementPoint values = 4;
+}
+
+message GetMeasurementAggregatesRequest {
+  uint64 client_id = 1;
+  repeated uint64 measurement_ids = 2;
+  TimeRange range = 3;
+  string granularity = 4; // 15m, hourly, daily, monthly, yearly
+  bool allow_incomplete = 5;
+}
+
+message GetMeasurementAggregatesResponse {
+  repeated MeasurementAggregateSeries series = 1;
+}
+
+message MeasurementAggregateSeries {
+  uint64 measurement_id = 1;
+  uint64 location_id = 2;
+  uint64 group_id = 3;
+  repeated MeasurementAggregatePoint values = 4;
+  double interpolated_quality_percent = 5;
+  double incomplete_quality_percent = 6;
+}
+
+message MeasurementAggregateBatch {
+  repeated MeasurementAggregateSeries series = 1;
+  uint32 batch_number = 2;
+}
+
+message CreateReportExportRequest {
+  uint64 client_id = 1;
+  repeated uint64 measurement_ids = 2;
+  TimeRange range = 3;
+  string granularity = 4;
+  string format = 5; // CSV, PARQUET, XLSX
+  string consistency_mode = 6; // LATEST_AVAILABLE, WAIT_FOR_REPROCESSING
+}
+
+message CreateReportExportResponse {
+  string report_job_id = 1;
+}
+
+message GetReportExportStatusRequest {
+  string report_job_id = 1;
+}
+
+message GetReportExportStatusResponse {
+  string report_job_id = 1;
+  string status = 2;
+  string download_uri = 3;
+}
+
+message GetReportExportRequest {
+  string report_job_id = 1;
+}
+
+message ReportFileChunk {
+  bytes content = 1;
+  uint64 offset = 2;
+}

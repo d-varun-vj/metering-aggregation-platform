@@ -1,0 +1,17 @@
+.gradle/
+build/
+out/
+target/
+.idea/
+*.iml
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+*.class
+*.jar
+*.war
+*.ear
