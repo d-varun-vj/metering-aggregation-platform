@@ -35,6 +35,14 @@ consumption_at_T = value_at_T+15m - value_at_T
 
 Incremental Measurement aggregation must read one extra 15-minute point after requested `to`.
 
+For complete data with the same active dependencies at both timestamps, this is equivalent to summing each signed/factored Input delta. For compatibility with `rhino-energy/aggregator`, incomplete data must use the per-Input calculation:
+
+```text
+consumption_at_T = SUM((input_value_at_T+15m - input_value_at_T) * factor * sign)
+```
+
+An Input contributes only when it is active and has a value at both T and T+15m. Do not subtract partial Measurement values assembled from different Input sets.
+
 ## Missing Inputs
 
 Absent Input rows are reconstructed as missing 15-minute points.

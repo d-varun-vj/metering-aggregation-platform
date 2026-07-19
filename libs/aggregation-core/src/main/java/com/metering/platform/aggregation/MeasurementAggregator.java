@@ -10,8 +10,6 @@ import com.metering.platform.quality.QualityCalculator;
 import com.metering.platform.time.QuarterTimeBuckets;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -23,8 +21,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class MeasurementAggregator {
-    private static final MathContext MC = new MathContext(18, RoundingMode.HALF_UP);
-
     public List<MeasurementAggregate15m> aggregate(
             MeasurementMetadata measurement,
             List<MeasurementInputDependency> dependencies,
@@ -38,7 +34,9 @@ public final class MeasurementAggregator {
         Objects.requireNonNull(inputMetadataById, "inputMetadataById is required");
         Objects.requireNonNull(inputAggregates, "inputAggregates is required");
 
-        Map<Long, Map<Instant, InputAggregate15m>> byInputAndTime = index(inputAggregates);
+        Map<Long, Map<Instant, InputAggregate15m>> byInputAndTime = index(
+                measurement.clientId(), inputAggregates
+        );
         if (measurement.behaviour() == MetricBehaviour.INCREMENTAL) {
             return aggregateIncremental(measurement, dependencies, inputMetadataById, byInputAndTime, fromInclusive, toInclusive);
         }
@@ -58,8 +56,10 @@ public final class MeasurementAggregator {
             if (!measurement.isActiveAt(quarter)) {
                 continue;
             }
-            BucketValueQuality bucket = valueAt(dependencies, inputMetadataById, byInputAndTime, quarter);
-            if (bucket.activeInputCount == 0) {
+            BucketValueQuality bucket = valueAt(
+                    measurement.clientId(), dependencies, inputMetadataById, byInputAndTime, quarter
+            );
+            if (bucket.activeInputCount == 0 || bucket.value == null) {
                 continue;
             }
             BigDecimal quality = QualityCalculator.min(
@@ -101,23 +101,28 @@ public final class MeasurementAggregator {
             if (!measurement.isActiveAt(quarter)) {
                 continue;
             }
-            BucketValueQuality current = valueAt(dependencies, inputMetadataById, byInputAndTime, quarter);
+            BucketValueQuality current = valueAt(
+                    measurement.clientId(), dependencies, inputMetadataById, byInputAndTime, quarter
+            );
             Instant nextQuarter = quarter.plusSeconds(QuarterTimeBuckets.QUARTER_MINUTES * 60);
-            BucketValueQuality next = valueAt(dependencies, inputMetadataById, byInputAndTime, nextQuarter);
-            if (current.activeInputCount == 0) {
+            if (current.activeInputCount == 0 || current.value == null) {
                 continue;
             }
 
-            BigDecimal consumption = null;
             long requiredConsumptionPoints = 0;
             long missingConsumptionPoints = 0;
             long interpolatedOrMissingConsumptionPoints = 0;
             BigDecimal consumptionSum = BigDecimal.ZERO;
-            boolean anyContribution = false;
+            boolean anyConsumption = false;
 
             for (MeasurementInputDependency dependency : dependencies) {
                 InputMetadata inputMetadata = inputMetadataById.get(dependency.inputId());
-                if (inputMetadata == null || !inputMetadata.isActiveAt(quarter)) {
+                if (inputMetadata == null
+                        || inputMetadata.clientId() != measurement.clientId()
+                        || !inputMetadata.isActiveAt(quarter)) {
+                    continue;
+                }
+                if (!inputMetadata.isActiveAt(nextQuarter)) {
                     continue;
                 }
                 requiredConsumptionPoints += 2;
@@ -138,14 +143,14 @@ public final class MeasurementAggregator {
                     interpolatedOrMissingConsumptionPoints++;
                 }
                 if (currentInput != null && nextInput != null) {
-                    BigDecimal delta = nextInput.value().subtract(currentInput.value(), MC);
-                    consumptionSum = consumptionSum.add(delta.multiply(dependency.signedFactor(), MC), MC);
-                    anyContribution = true;
+                    BigDecimal delta = nextInput.value().subtract(currentInput.value());
+                    consumptionSum = consumptionSum.add(
+                            delta.multiply(dependency.signedFactor())
+                    );
+                    anyConsumption = true;
                 }
             }
-            if (anyContribution) {
-                consumption = consumptionSum;
-            }
+            BigDecimal consumption = anyConsumption ? consumptionSum : null;
             BigDecimal consumptionIncompleteQuality = QualityCalculator.percent(
                     requiredConsumptionPoints - missingConsumptionPoints,
                     requiredConsumptionPoints
@@ -181,6 +186,7 @@ public final class MeasurementAggregator {
     }
 
     private BucketValueQuality valueAt(
+            long clientId,
             List<MeasurementInputDependency> dependencies,
             Map<Long, InputMetadata> inputMetadataById,
             Map<Long, Map<Instant, InputAggregate15m>> byInputAndTime,
@@ -194,7 +200,9 @@ public final class MeasurementAggregator {
 
         for (MeasurementInputDependency dependency : dependencies) {
             InputMetadata inputMetadata = inputMetadataById.get(dependency.inputId());
-            if (inputMetadata == null || !inputMetadata.isActiveAt(quarter)) {
+            if (inputMetadata == null
+                    || inputMetadata.clientId() != clientId
+                    || !inputMetadata.isActiveAt(quarter)) {
                 continue;
             }
             active++;
@@ -208,7 +216,7 @@ public final class MeasurementAggregator {
             if (input.interpolated()) {
                 interpolatedOrMissing++;
             }
-            value = value.add(input.value().multiply(dependency.signedFactor(), MC), MC);
+            value = value.add(input.value().multiply(dependency.signedFactor()));
             anyValue = true;
         }
 
@@ -222,9 +230,13 @@ public final class MeasurementAggregator {
         return Optional.ofNullable(byInputAndTime.get(inputId)).map(m -> m.get(readTime));
     }
 
-    private static Map<Long, Map<Instant, InputAggregate15m>> index(List<InputAggregate15m> inputAggregates) {
+    private static Map<Long, Map<Instant, InputAggregate15m>> index(
+            long clientId,
+            List<InputAggregate15m> inputAggregates
+    ) {
         Map<Long, Map<Instant, InputAggregate15m>> result = new HashMap<>();
         inputAggregates.stream()
+                .filter(aggregate -> aggregate.clientId() == clientId)
                 .sorted(Comparator.comparing(InputAggregate15m::readTimeUtc))
                 .forEach(a -> result.computeIfAbsent(a.inputId(), ignored -> new HashMap<>()).put(a.readTimeUtc(), a));
         return result;

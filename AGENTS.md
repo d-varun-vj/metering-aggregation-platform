@@ -4,6 +4,8 @@
 
 Build a production-ready utility metering aggregation platform while first preserving the behavior of the existing aggregator exactly. Compatibility comes before optimization. Architectural changes require an ADR under `docs/decisions/`.
 
+The authoritative behavioral reference is the `rhino-energy/aggregator` project. Before changing aggregation, interpolation, quality, or rollup calculations, inspect the corresponding legacy implementation and tests. Documentation shorthand must not be used to introduce behavior that differs from that project.
+
 Before editing code, read:
 
 1. `README.md`
@@ -57,6 +59,7 @@ If documentation conflicts, stop and identify the conflict before editing.
 - Formula: `SUM(input_value * factor * sign)`, where sign is `+1` or `-1`.
 - Non-incremental Measurement: `consumption = value`.
 - Incremental Measurement: `consumption(T) = value(T+15m) - value(T)`.
+- Preserve the legacy `rhino-energy/aggregator` incomplete-data behavior: calculate incremental consumption per Input and add a delta only when that Input is active and has values at both T and T+15m. Never subtract partial Measurement totals built from different Input sets.
 - Measurement aggregation waits for every required Input quarter to be resolved as present or missing.
 - Late or corrected Input data recalculates the affected Input quarter, then every dependent Measurement quarter, then all affected rollups.
 

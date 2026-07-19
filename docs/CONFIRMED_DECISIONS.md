@@ -16,6 +16,7 @@
 - Automatic Measurement uses same dependency model with one Input.
 - Measurement formula is `SUM(input_value * factor * sign)`.
 - Incremental Measurement consumption is `value_at_T+15m - value_at_T`.
+- For incomplete data, preserve the legacy per-Input implementation: only an Input active with values at both T and T+15m contributes its signed/factored delta. Do not subtract partial totals containing different Input sets.
 - Non-incremental Measurement consumption equals value.
 - Measurement aggregation waits for required Input 15-minute aggregates.
 - Quality is percentage `0.00–100.00`.

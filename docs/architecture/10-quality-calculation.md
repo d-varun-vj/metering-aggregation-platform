@@ -80,8 +80,10 @@ For value quality, use current timestamp T.
 
 For consumption quality, both T and T+15m are required.
 
+Only Inputs active at both T and T+15m enter the legacy consumption denominator. An Input that is outside its valid range at either timestamp contributes neither consumption points nor a consumption delta.
+
 ```text
-required_consumption_points = active_input_count * 2
+required_consumption_points = inputs_active_at_both_timestamps * 2
 ```
 
 ```text

@@ -7,7 +7,6 @@ import com.metering.platform.domain.MetricBehaviour;
 import com.metering.platform.time.QuarterTimeBuckets;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,7 +16,7 @@ import java.util.List;
 import java.util.Objects;
 
 public final class InputAggregator {
-    private static final MathContext MC = new MathContext(18, RoundingMode.HALF_UP);
+    private static final int LEGACY_VALUE_SCALE = 10;
 
     public List<InputAggregate15m> aggregate(
             InputMetadata input,
@@ -58,8 +57,8 @@ public final class InputAggregator {
             if (previous == null || next == null) {
                 continue;
             }
-            BigDecimal baseValue = interpolate(previous, next, quarter).multiply(input.multiplicand(), MC);
-            BigDecimal finalValue = baseValue.add(input.initialValue(), MC);
+            BigDecimal baseValue = interpolate(previous, next, quarter);
+            BigDecimal finalValue = baseValue.add(input.initialValue());
             boolean interpolated = isInterpolationGap(input, previous.readTimeUtc(), next.readTimeUtc());
             result.add(new InputAggregate15m(
                     input.clientId(), input.inputId(), quarter, baseValue, input.initialValue(), finalValue, interpolated
@@ -87,8 +86,8 @@ public final class InputAggregator {
             if (secondsAfterQuarter >= QuarterTimeBuckets.QUARTER_MINUTES * 60) {
                 continue;
             }
-            BigDecimal baseValue = candidate.value().multiply(input.multiplicand(), MC);
-            BigDecimal finalValue = baseValue.add(input.initialValue(), MC);
+            BigDecimal baseValue = candidate.value();
+            BigDecimal finalValue = baseValue.add(input.initialValue());
             result.add(new InputAggregate15m(
                     input.clientId(), input.inputId(), quarter, baseValue, input.initialValue(), finalValue, false
             ));
@@ -118,16 +117,17 @@ public final class InputAggregator {
 
     private static BigDecimal interpolate(CanonicalInputReading previous, CanonicalInputReading next, Instant target) {
         if (previous.readTimeUtc().equals(next.readTimeUtc())) {
-            return previous.value();
+            return previous.value().setScale(LEGACY_VALUE_SCALE, RoundingMode.HALF_UP);
         }
         BigDecimal previousValue = previous.value();
         BigDecimal nextValue = next.value();
-        BigDecimal totalSeconds = BigDecimal.valueOf(Duration.between(previous.readTimeUtc(), next.readTimeUtc()).toMillis())
-                .divide(BigDecimal.valueOf(1000), MC);
-        BigDecimal elapsedSeconds = BigDecimal.valueOf(Duration.between(previous.readTimeUtc(), target).toMillis())
-                .divide(BigDecimal.valueOf(1000), MC);
-        BigDecimal ratio = elapsedSeconds.divide(totalSeconds, MC);
-        return previousValue.add(nextValue.subtract(previousValue, MC).multiply(ratio, MC), MC);
+        long totalSeconds = Duration.between(previous.readTimeUtc(), next.readTimeUtc()).getSeconds();
+        long elapsedSeconds = Duration.between(previous.readTimeUtc(), target).getSeconds();
+        return nextValue.subtract(previousValue)
+                .multiply(BigDecimal.valueOf(elapsedSeconds))
+                .divide(BigDecimal.valueOf(totalSeconds), LEGACY_VALUE_SCALE, RoundingMode.HALF_UP)
+                .add(previousValue)
+                .setScale(LEGACY_VALUE_SCALE, RoundingMode.HALF_UP);
     }
 
     private static boolean isInterpolationGap(InputMetadata input, Instant previous, Instant next) {
