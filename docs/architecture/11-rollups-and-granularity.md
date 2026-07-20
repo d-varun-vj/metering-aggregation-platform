@@ -62,6 +62,15 @@ avg_consumption = total consumption / values_count
 values_count = number of actual 15-minute rows
 ```
 
+Source rows are filtered using inclusive requested `from` and `to` instants,
+then ordered by `read_time_utc`. A rollup bucket is emitted only when at least
+one actual 15-minute row exists. `min_consumption_by_read_time` is the
+consumption on the earliest row, including `null`; the other consumption
+statistics ignore `null` contributions. If every consumption is `null`, sum,
+minimum, maximum, and average are all `null`. Average division uses scale 10
+and `RoundingMode.HALF_UP`, and its denominator remains `values_count`, even
+when some rows have null consumption.
+
 ## Quality sums and percentages
 
 Store sums:
@@ -87,9 +96,32 @@ Non-incremental:
 quality_percent = quality_sum / values_count
 ```
 
+The same denominator is applied separately to each of the four authoritative
+quality sums. Division uses scale 10 and `RoundingMode.HALF_UP`. The generic
+quality percentage is the minimum of the four calculated percentages and
+remains convenience-only.
+
+Nominal incremental expected points are:
+
+```text
+hourly  = 4
+daily   = 96
+monthly = local calendar days in month * 96
+yearly  = local calendar days in year * 96
+```
+
+DST changes UTC bucket duration, not this nominal denominator. Percentages are
+capped at 100 when a 25-hour local day contains 100 full-quality source rows.
+
 ## Time zones
 
-Daily/monthly/yearly rollups use latest Measurement timezone.
+Hourly/daily/monthly/yearly rollups use the latest Measurement timezone and do
+not group using timezone fields retained on historical 15-minute rows.
+
+Buckets are local calendar hour/day/month/year intervals represented as
+`[bucket_start, bucket_end)`. Both UTC and local boundaries plus the `ZoneId`
+are retained. Repeated autumn local hours are separate buckets identified by
+different UTC starts, even when their local start labels are equal.
 
 Reports present Measurement timestamps in Measurement timezone.
 

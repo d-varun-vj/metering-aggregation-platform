@@ -27,4 +27,24 @@ class QualityCalculatorTest {
                 new BigDecimal("99.00")
         )).isEqualByComparingTo(new BigDecimal("87.50"));
     }
+
+    @Test
+    void dividesQualitySumsUsingTheRequestedScaleAndHalfUpRounding() {
+        assertThat(QualityCalculator.percentFromSum(new BigDecimal("100"), 3, 10))
+                .isEqualTo(new BigDecimal("33.3333333333"));
+        assertThat(QualityCalculator.percentFromSum(new BigDecimal("200"), 3, 10))
+                .isEqualTo(new BigDecimal("66.6666666667"));
+    }
+
+    @Test
+    void keepsScaleAwareQualityWithinPercentageBounds() {
+        assertThat(QualityCalculator.percentFromSum(new BigDecimal("10000"), 96, 10))
+                .isEqualTo(new BigDecimal("100.0000000000"));
+        assertThat(QualityCalculator.minAtScale(
+                10,
+                new BigDecimal("100.0000000000"),
+                new BigDecimal("66.6666666667"),
+                new BigDecimal("33.3333333333")
+        )).isEqualTo(new BigDecimal("33.3333333333"));
+    }
 }

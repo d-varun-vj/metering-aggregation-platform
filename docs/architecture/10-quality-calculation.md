@@ -108,6 +108,16 @@ Example daily:
 96 expected points
 ```
 
+The compatibility denominator is nominal calendar arithmetic, independent of
+DST elapsed duration:
+
+```text
+hourly  = 4
+daily   = 96
+monthly = local calendar days in month * 96
+yearly  = local calendar days in year * 96
+```
+
 Non-incremental Measurements:
 
 ```text
@@ -115,6 +125,20 @@ denominator = values_count
 ```
 
 This preserves current business-confirmed behaviour.
+
+Each rollup quality field is calculated from the sum of its corresponding
+15-minute percentage field divided by the selected denominator. Rollup
+division uses legacy calculation scale 10 with `RoundingMode.HALF_UP`. Results
+remain bounded to `0.0000000000–100.0000000000`; this matters on a 25-hour DST
+day where 100 actual full-quality quarters are divided by the required nominal
+denominator of 96.
+
+The current ClickHouse rollup DDL drafts use `Decimal(5, 2)` for each detailed
+quality percentage and the convenience percentage. They must use at least
+`Decimal(13, 10)` in a separate storage milestone before persisting values such
+as `100.0000000000` without loss. Quality-sum column scale must be reviewed at
+the same time if source-quality storage moves beyond its current two-decimal
+contract.
 
 ## Flags
 
