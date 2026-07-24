@@ -27,11 +27,11 @@ CREATE TABLE IF NOT EXISTS measurement_aggregate_hourly_current
     consumption_incomplete_quality_sum Decimal(18, 6),
     consumption_interpolated_quality_sum Decimal(18, 6),
 
-    value_incomplete_quality_percent Decimal(5, 2),
-    value_interpolated_quality_percent Decimal(5, 2),
-    consumption_incomplete_quality_percent Decimal(5, 2),
-    consumption_interpolated_quality_percent Decimal(5, 2),
-    quality_percent Decimal(5, 2),
+    value_incomplete_quality_percent Decimal(13, 10),
+    value_interpolated_quality_percent Decimal(13, 10),
+    consumption_incomplete_quality_percent Decimal(13, 10),
+    consumption_interpolated_quality_percent Decimal(13, 10),
+    quality_percent Decimal(13, 10),
 
     calculation_run_id String,
     calculation_version UInt64,

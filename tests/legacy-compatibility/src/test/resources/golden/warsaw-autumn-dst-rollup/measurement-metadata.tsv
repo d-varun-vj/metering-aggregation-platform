@@ -1,0 +1,2 @@
+clientId	locationId	groupId	measurementId	kind	behaviour	timeZone	startDateInclusiveUtc	endDateInclusiveUtc	active
+10	20	30	9001	VIRTUAL	INCREMENTAL	Europe/Warsaw	\N	\N	true

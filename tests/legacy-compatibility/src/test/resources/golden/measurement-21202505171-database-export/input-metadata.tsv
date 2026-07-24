@@ -1,0 +1,2 @@
+clientId	physicalLocationId	physicalGroupId	deviceId	subdeviceId	inputId	unit	behaviour	expectedIntervalSeconds	initialValue	multiplicand	startDateInclusiveUtc	endDateInclusiveUtc	active
+1	\N	\N	\N	\N	21202505169	UNKNOWN	INCREMENTAL	600	0	1	\N	\N	true

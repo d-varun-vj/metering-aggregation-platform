@@ -61,3 +61,13 @@ client_id, location_id, group_id, measurement_id, read_time_utc
 ## DDL drafts
 
 See `clickhouse/ddl`.
+
+Rollup quality percentages use `Decimal(13, 10)`. This retains the calculation
+core's scale-10 `RoundingMode.HALF_UP` results, including the full
+`100.0000000000` value. The four detailed percentages remain authoritative;
+the generic percentage is convenience-only.
+
+Rollup quality sums use `Decimal(18, 6)`. That is lossless while 15-minute
+Measurement quality is stored with the current two-decimal contract. A future
+increase in 15-minute source-quality scale must review the sum-column scale as
+part of the same schema change.

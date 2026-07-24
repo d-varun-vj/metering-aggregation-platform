@@ -1,0 +1,2 @@
+clientId	locationId	groupId	measurementId	kind	behaviour	timeZone	startDateInclusiveUtc	endDateInclusiveUtc	active
+1	1	1	21202505171	AUTOMATIC	INCREMENTAL	UTC	\N	\N	true

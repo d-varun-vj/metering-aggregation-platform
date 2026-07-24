@@ -1,0 +1,3 @@
+clientId	locationId	groupId	measurementId	readTimeUtc	readTimeLocal	timeZone	value	consumption	valueInterpolatedQualityPercent	valueIncompleteQualityPercent	consumptionInterpolatedQualityPercent	consumptionIncompleteQualityPercent	qualityPercent
+10	20	30	9001	2024-01-01T00:00:00Z	2024-01-01T00:00:00	UTC	190	190	100.00	100.00	100.00	100.00	100.00
+10	20	30	9001	2024-01-01T00:15:00Z	2024-01-01T00:15:00	UTC	220	220	0.00	50.00	0.00	50.00	0.00

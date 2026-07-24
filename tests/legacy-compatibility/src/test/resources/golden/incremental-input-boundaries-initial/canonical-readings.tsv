@@ -1,0 +1,3 @@
+clientId	inputId	readTimeUtc	value	unit
+10	1001	2024-01-01T00:11:00Z	10	kWh
+10	1001	2024-01-01T00:41:00Z	100	kWh

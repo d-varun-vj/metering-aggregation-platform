@@ -1,0 +1,5 @@
+clientId	locationId	groupId	measurementId	readTimeUtc	readTimeLocal	timeZone	value	consumption	valueInterpolatedQualityPercent	valueIncompleteQualityPercent	consumptionInterpolatedQualityPercent	consumptionIncompleteQualityPercent	qualityPercent
+10	20	30	9001	2025-05-01T10:00:00Z	2025-05-01T12:00:00	Europe/Warsaw	10	3	100.00	100.00	100.00	100.00	100.00
+10	20	30	9001	2025-05-01T10:15:00Z	2025-05-01T12:15:00	Europe/Warsaw	20	1	100.00	100.00	100.00	100.00	100.00
+10	20	30	9001	2025-05-01T10:30:00Z	2025-05-01T12:30:00	Europe/Warsaw	30	\N	100.00	100.00	100.00	100.00	100.00
+10	20	30	9001	2025-05-01T10:45:00Z	2025-05-01T12:45:00	Europe/Warsaw	40	2	100.00	100.00	100.00	100.00	100.00

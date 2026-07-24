@@ -18,5 +18,7 @@ include(
     "libs:domain-model",
     "libs:time-bucket-core",
     "libs:quality-core",
-    "libs:aggregation-core"
+    "libs:aggregation-core",
+    "tests:legacy-compatibility",
+    "tests:storage-contract"
 )

@@ -1,0 +1,2 @@
+clientId	physicalLocationId	physicalGroupId	deviceId	subdeviceId	inputId	unit	behaviour	expectedIntervalSeconds	initialValue	multiplicand	startDateInclusiveUtc	endDateInclusiveUtc	active
+10	200	300	400	500	1001	kWh	INCREMENTAL	900	10	1	\N	\N	true

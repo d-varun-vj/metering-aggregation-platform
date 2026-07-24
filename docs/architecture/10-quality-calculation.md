@@ -133,12 +133,12 @@ remain bounded to `0.0000000000–100.0000000000`; this matters on a 25-hour DST
 day where 100 actual full-quality quarters are divided by the required nominal
 denominator of 96.
 
-The current ClickHouse rollup DDL drafts use `Decimal(5, 2)` for each detailed
-quality percentage and the convenience percentage. They must use at least
-`Decimal(13, 10)` in a separate storage milestone before persisting values such
-as `100.0000000000` without loss. Quality-sum column scale must be reviewed at
-the same time if source-quality storage moves beyond its current two-decimal
-contract.
+The ClickHouse rollup DDL uses `Decimal(13, 10)` for each detailed quality
+percentage and the convenience percentage so values such as
+`100.0000000000` are persisted without loss. The quality-sum columns remain
+`Decimal(18, 6)`, which is lossless for the current two-decimal 15-minute
+source-quality contract. Their scale must be revisited if the source-quality
+contract later moves beyond six decimal places.
 
 ## Flags
 
