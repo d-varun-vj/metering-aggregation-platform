@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InputAggregatorTest {
     private final InputAggregator aggregator = new InputAggregator();
@@ -63,6 +64,95 @@ class InputAggregatorTest {
         assertThat(result.get(2).value()).isEqualByComparingTo("130");
         assertThat(result).extracting(InputAggregate15m::interpolated)
                 .containsExactly(false, true, false);
+    }
+
+    @Test
+    void doesNotClassifyAnActualReadingAsInterpolatedEvenAcrossALargeGap() {
+        InputMetadata input = input(MetricBehaviour.INCREMENTAL, BigDecimal.ZERO);
+
+        List<InputAggregate15m> result = aggregator.aggregate(
+                input,
+                List.of(
+                        reading("2025-05-01T10:00:00Z", "100"),
+                        reading("2025-05-01T11:00:00Z", "160")
+                ),
+                Instant.parse("2025-05-01T10:00:00Z"),
+                Instant.parse("2025-05-01T10:15:00Z")
+        );
+
+        assertThat(result).extracting(InputAggregate15m::interpolated)
+                .containsExactly(false, true);
+    }
+
+    @Test
+    void appliesTheLegacyStrictGreaterThanGapThresholdWithoutFloatingPoint() {
+        InputMetadata input = new InputMetadata(
+                10, 200L, 300L, 400L, 500L, 1001, "kWh",
+                MetricBehaviour.INCREMENTAL, 600, BigDecimal.ZERO, BigDecimal.ONE,
+                null, null, true
+        );
+
+        InputAggregate15m exactlyAtLimit = aggregator.aggregate(
+                input,
+                List.of(
+                        reading("2025-05-01T09:55:00Z", "0"),
+                        reading("2025-05-01T10:10:00Z", "15")
+                ),
+                Instant.parse("2025-05-01T10:00:00Z"),
+                Instant.parse("2025-05-01T10:00:00Z")
+        ).get(0);
+        InputAggregate15m aboveLimit = aggregator.aggregate(
+                input,
+                List.of(
+                        reading("2025-05-01T09:54:59Z", "0"),
+                        reading("2025-05-01T10:10:00Z", "15")
+                ),
+                Instant.parse("2025-05-01T10:00:00Z"),
+                Instant.parse("2025-05-01T10:00:00Z")
+        ).get(0);
+
+        assertThat(exactlyAtLimit.interpolated()).isFalse();
+        assertThat(aboveLimit.interpolated()).isTrue();
+    }
+
+    @Test
+    void preservesLegacySingleReadingExceptionForIncrementalInput() {
+        List<InputAggregate15m> result = aggregator.aggregate(
+                input(MetricBehaviour.INCREMENTAL, BigDecimal.ZERO),
+                List.of(reading("2025-05-01T10:10:00Z", "42")),
+                Instant.parse("2025-05-01T10:00:00Z"),
+                Instant.parse("2025-05-01T10:00:00Z")
+        );
+
+        assertThat(result).singleElement().satisfies(aggregate -> {
+            assertThat(aggregate.baseValue()).isEqualByComparingTo("42");
+            assertThat(aggregate.value()).isEqualByComparingTo("42");
+            assertThat(aggregate.interpolated()).isFalse();
+        });
+    }
+
+    @Test
+    void collapsesEquivalentCanonicalDuplicatesButRejectsConflictingValues() {
+        InputMetadata input = input(MetricBehaviour.INCREMENTAL, BigDecimal.ZERO);
+        CanonicalInputReading duplicate = reading("2025-05-01T10:00:00Z", "100.0");
+
+        assertThat(aggregator.aggregate(
+                input,
+                List.of(duplicate, reading("2025-05-01T10:00:00Z", "100.00")),
+                duplicate.readTimeUtc(),
+                duplicate.readTimeUtc()
+        )).hasSize(1);
+
+        assertThatThrownBy(() -> aggregator.aggregate(
+                input,
+                List.of(duplicate, reading("2025-05-01T10:00:00Z", "101")),
+                duplicate.readTimeUtc(),
+                duplicate.readTimeUtc()
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Conflicting canonical readings")
+                .hasMessageContaining("inputId=1001")
+                .hasMessageContaining("2025-05-01T10:00:00Z");
     }
 
     @Test

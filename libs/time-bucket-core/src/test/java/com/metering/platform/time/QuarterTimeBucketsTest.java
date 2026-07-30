@@ -46,6 +46,13 @@ class QuarterTimeBucketsTest {
     }
 
     @Test
+    void legacyRoundUpIgnoresSecondsAndNanosecondsOnAnAlignedQuarterMinute() {
+        assertThat(QuarterTimeBuckets.roundUpToQuarter(
+                Instant.parse("2025-05-01T00:15:30.123456789Z")
+        )).isEqualTo(Instant.parse("2025-05-01T00:15:00Z"));
+    }
+
+    @Test
     void rejectsAReversedRange() {
         assertThatThrownBy(() -> QuarterTimeBuckets.inclusiveQuarters(
                 Instant.parse("2025-05-01T00:15:00Z"),

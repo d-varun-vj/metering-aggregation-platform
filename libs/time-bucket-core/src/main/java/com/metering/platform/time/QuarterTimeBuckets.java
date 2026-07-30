@@ -1,7 +1,6 @@
 package com.metering.platform.time;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -23,7 +22,10 @@ public final class QuarterTimeBuckets {
     public static Instant roundUpToQuarter(Instant instant) {
         Objects.requireNonNull(instant, "instant is required");
         Instant down = roundDownToQuarter(instant);
-        return down.equals(instant.truncatedTo(ChronoUnit.SECONDS)) ? down : down.plus(QUARTER_MINUTES, ChronoUnit.MINUTES);
+        long epochMinute = Math.floorDiv(instant.getEpochSecond(), 60L);
+        return Math.floorMod(epochMinute, QUARTER_MINUTES) == 0
+                ? down
+                : down.plusSeconds(QUARTER_MINUTES * 60L);
     }
 
     /**
@@ -41,7 +43,7 @@ public final class QuarterTimeBuckets {
         List<Instant> result = new ArrayList<>();
         while (!current.isAfter(end)) {
             result.add(current);
-            current = current.plus(QUARTER_MINUTES, ChronoUnit.MINUTES);
+            current = current.plusSeconds(QUARTER_MINUTES * 60L);
         }
         return result;
     }

@@ -82,18 +82,11 @@ consumption_incomplete_quality_sum
 consumption_interpolated_quality_sum
 ```
 
-Then calculate percentages according to Measurement type:
-
-Incremental:
-
-```text
-quality_percent = quality_sum / expected_15m_points
-```
-
-Non-incremental:
+Then calculate percentages using the legacy response denominator for every
+Measurement behaviour:
 
 ```text
-quality_percent = quality_sum / values_count
+quality_percent = quality_sum / elapsed_15m_points_in_timezone_bucket
 ```
 
 The same denominator is applied separately to each of the four authoritative
@@ -101,17 +94,23 @@ quality sums. Division uses scale 10 and `RoundingMode.HALF_UP`. The generic
 quality percentage is the minimum of the four calculated percentages and
 remains convenience-only.
 
-Nominal incremental expected points are:
+Typical elapsed points are:
 
 ```text
 hourly  = 4
-daily   = 96
-monthly = local calendar days in month * 96
-yearly  = local calendar days in year * 96
+normal day = 96
+Europe/Warsaw spring-transition day = 92
+Europe/Warsaw autumn-transition day = 100
 ```
 
-DST changes UTC bucket duration, not this nominal denominator. Percentages are
-capped at 100 when a 25-hour local day contains 100 full-quality source rows.
+Month and year counts are the actual elapsed minutes between their
+timezone-aware local-calendar boundaries divided by 15.
+
+For day/month/year, the legacy JPA continuous-aggregate entity maps the SQL
+numeric quality sums through Java `long`. Compatibility percentages preserve
+that truncation-toward-zero step. Exact scale-10 sums remain stored separately;
+hourly percentages use the exact quarter-row sum because hourly is assembled
+from quarters in the legacy response path.
 
 ## Time zones
 
@@ -122,6 +121,12 @@ Buckets are local calendar hour/day/month/year intervals represented as
 `[bucket_start, bucket_end)`. Both UTC and local boundaries plus the `ZoneId`
 are retained. Repeated autumn local hours are separate buckets identified by
 different UTC starts, even when their local start labels are equal.
+
+The ClickHouse rollup tables persist all five boundary/presentation fields:
+`bucket_start_utc`, `bucket_end_utc`, `bucket_start_local`,
+`bucket_end_local`, and `time_zone`. The local end must not be reconstructed by
+adding a fixed duration to the local start because DST can change the actual
+UTC duration of a local-calendar bucket.
 
 Reports present Measurement timestamps in Measurement timezone.
 

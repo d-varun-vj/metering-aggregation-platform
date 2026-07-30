@@ -9,7 +9,17 @@
 - Daily/monthly/yearly buckets use latest Measurement timezone.
 - Measurement timezone changes trigger full reaggregation and all rollup refreshes.
 - Historical ranges include both `from` and `to`.
-- Incremental Input interpolation behaviour is preserved.
+- Command endpoints are rounded with the legacy minute-only quarter rule:
+  seconds and nanoseconds are cleared, but an already quarter-aligned minute is
+  not advanced.
+- Incremental Input interpolation behaviour is preserved, including scale-10
+  `HALF_UP` arithmetic and the shared single-reading exception.
+- An incremental quarter exactly equal to either boundary reading is not
+  classified as interpolated. Otherwise the gap is degraded only when it is
+  strictly greater than `floor(input_interval_seconds * 1.5)`.
+- Equivalent duplicate canonical readings at one Input timestamp collapse to
+  one value. Conflicting values at the same canonical key are rejected before
+  aggregation because the legacy database did not define deterministic order.
 - Non-incremental Input bounded next-value behaviour is preserved.
 - Missing Input 15-minute points are absent rows, as currently.
 - Include Input initial value in aggregate value if possible.
@@ -19,12 +29,34 @@
 - For incomplete data, preserve the legacy per-Input implementation: only an Input active with values at both T and T+15m contributes its signed/factored delta. Do not subtract partial totals containing different Input sets.
 - Non-incremental Measurement consumption equals value.
 - Measurement aggregation waits for required Input 15-minute aggregates.
-- Quality is percentage `0.00–100.00`.
+- A Measurement row is retained when Inputs are active but every contribution
+  is missing; value and consumption are nullable and all four quality fields
+  describe the missingness.
+- Quality is percentage `0.0000000000–100.0000000000`, calculated from the
+  legacy ratio at scale 10 with `RoundingMode.HALF_UP`.
 - Quality is based on 15-minute points, not raw Input interval.
 - Preserve four Measurement quality fields.
 - `quality_percent` is convenience only, defaulting to min of four quality fields.
-- Incremental rollup quality denominator is expected 15-minute points.
-- Non-incremental rollup quality denominator is values_count.
+- Rollup quality uses the legacy aggregate-response denominator for both
+  incremental and non-incremental Measurements: elapsed 15-minute points in
+  the timezone-aware bucket. A Warsaw spring day therefore uses 92 and an
+  autumn day 100.
+- The legacy day/month/year materialized-view entity maps quality sums through
+  an integral Java field. Preserve that client-visible conversion during
+  compatibility; retain the exact percentage sums separately for validation.
+- Metering values use decimal arithmetic only. ClickHouse draft value columns
+  use `Decimal(76, 20)` and reporting protobufs carry decimal strings; adapters
+  must reject values outside that contract rather than round silently.
+- Current-table reporting selects the highest `calculation_version` per
+  logical key before applying completeness filters; it does not depend on
+  asynchronous ReplacingMergeTree merges or unconditional `FINAL` queries.
+- Reading endpoints filter on value incomplete quality. Consumption endpoints
+  filter on consumption incomplete quality. Combined endpoints filter on
+  value completeness and preserve the legacy zero-consumption-quality nulling
+  rule.
+- Aggregate-series summary quality remains unset until partial-range and wholly
+  absent-bucket legacy behavior is independently verified. The four point-level
+  quality fields remain authoritative.
 - Hourly is precomputed.
 - Any 15-minute update refreshes all higher granularities.
 - Metadata changes trigger whole-range reaggregation.

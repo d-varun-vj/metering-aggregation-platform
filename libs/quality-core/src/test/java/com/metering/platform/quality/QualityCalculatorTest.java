@@ -11,6 +11,8 @@ class QualityCalculatorTest {
     void calculatesPercentageQuality() {
         assertThat(QualityCalculator.percent(95, 100)).isEqualByComparingTo(new BigDecimal("95.00"));
         assertThat(QualityCalculator.percent(90, 96)).isEqualByComparingTo(new BigDecimal("93.75"));
+        assertThat(QualityCalculator.percent(2, 3))
+                .isEqualTo(new BigDecimal("66.6666666700"));
     }
 
     @Test

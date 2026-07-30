@@ -29,16 +29,67 @@ public final class InputAggregator {
         Objects.requireNonNull(fromInclusive, "fromInclusive is required");
         Objects.requireNonNull(toInclusive, "toInclusive is required");
 
-        List<CanonicalInputReading> sorted = readings.stream()
+        List<CanonicalInputReading> sorted = normalizeReadings(readings.stream()
                 .filter(r -> r.clientId() == input.clientId())
                 .filter(r -> r.inputId() == input.inputId())
                 .sorted(Comparator.comparing(CanonicalInputReading::readTimeUtc))
-                .toList();
+                .toList());
+
+        if (sorted.size() == 1) {
+            return aggregateSingle(input, sorted.get(0), fromInclusive, toInclusive);
+        }
 
         if (input.behaviour() == MetricBehaviour.INCREMENTAL) {
             return aggregateIncremental(input, sorted, fromInclusive, toInclusive);
         }
         return aggregateNonIncremental(input, sorted, fromInclusive, toInclusive);
+    }
+
+    private List<InputAggregate15m> aggregateSingle(
+            InputMetadata input,
+            CanonicalInputReading reading,
+            Instant fromInclusive,
+            Instant toInclusive
+    ) {
+        List<InputAggregate15m> result = new ArrayList<>();
+        for (Instant quarter : QuarterTimeBuckets.inclusiveQuarters(fromInclusive, toInclusive)) {
+            if (!input.isActiveAt(quarter) || quarter.isAfter(reading.readTimeUtc())) {
+                continue;
+            }
+            long secondsToReading = Duration.between(quarter, reading.readTimeUtc()).abs().getSeconds();
+            if (secondsToReading >= QuarterTimeBuckets.QUARTER_MINUTES * 60L) {
+                continue;
+            }
+            BigDecimal finalValue = reading.value().add(input.initialValue());
+            result.add(new InputAggregate15m(
+                    input.clientId(), input.inputId(), quarter, reading.value(),
+                    input.initialValue(), finalValue, false
+            ));
+        }
+        return result;
+    }
+
+    private List<CanonicalInputReading> normalizeReadings(List<CanonicalInputReading> sorted) {
+        List<CanonicalInputReading> normalized = new ArrayList<>();
+        for (CanonicalInputReading reading : sorted) {
+            if (normalized.isEmpty()) {
+                normalized.add(reading);
+                continue;
+            }
+            CanonicalInputReading previous = normalized.get(normalized.size() - 1);
+            if (!previous.readTimeUtc().equals(reading.readTimeUtc())) {
+                normalized.add(reading);
+                continue;
+            }
+            if (previous.value().compareTo(reading.value()) != 0) {
+                throw new IllegalArgumentException(
+                        "Conflicting canonical readings for clientId=" + reading.clientId()
+                                + ", inputId=" + reading.inputId()
+                                + ", readTimeUtc=" + reading.readTimeUtc()
+                );
+            }
+        }
+        return List.copyOf(normalized);
     }
 
     private List<InputAggregate15m> aggregateIncremental(
@@ -59,7 +110,9 @@ public final class InputAggregator {
             }
             BigDecimal baseValue = interpolate(previous, next, quarter);
             BigDecimal finalValue = baseValue.add(input.initialValue());
-            boolean interpolated = isInterpolationGap(input, previous.readTimeUtc(), next.readTimeUtc());
+            boolean interpolated = isInterpolationGap(
+                    input, quarter, previous.readTimeUtc(), next.readTimeUtc()
+            );
             result.add(new InputAggregate15m(
                     input.clientId(), input.inputId(), quarter, baseValue, input.initialValue(), finalValue, interpolated
             ));
@@ -130,9 +183,19 @@ public final class InputAggregator {
                 .setScale(LEGACY_VALUE_SCALE, RoundingMode.HALF_UP);
     }
 
-    private static boolean isInterpolationGap(InputMetadata input, Instant previous, Instant next) {
+    private static boolean isInterpolationGap(
+            InputMetadata input,
+            Instant quarter,
+            Instant previous,
+            Instant next
+    ) {
+        if (previous.equals(quarter) || next.equals(quarter)) {
+            return false;
+        }
         long gapSeconds = Duration.between(previous, next).abs().getSeconds();
-        double allowedGapSeconds = input.expectedIntervalSeconds() * 1.5d;
+        long allowedGapSeconds = Math.addExact(
+                input.expectedIntervalSeconds(), input.expectedIntervalSeconds() / 2L
+        );
         return gapSeconds > allowedGapSeconds;
     }
 }

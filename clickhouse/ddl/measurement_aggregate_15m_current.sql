@@ -10,16 +10,16 @@ CREATE TABLE IF NOT EXISTS measurement_aggregate_15m_current
     read_time_local DateTime64(3),
     time_zone LowCardinality(String),
 
-    value Nullable(Decimal(18, 6)),
-    consumption Nullable(Decimal(18, 6)),
+    value Nullable(Decimal(76, 20)),
+    consumption Nullable(Decimal(76, 20)),
 
-    value_interpolated_quality_percent Decimal(5, 2),
-    value_incomplete_quality_percent Decimal(5, 2),
-    consumption_interpolated_quality_percent Decimal(5, 2),
-    consumption_incomplete_quality_percent Decimal(5, 2),
+    value_interpolated_quality_percent Decimal(13, 10),
+    value_incomplete_quality_percent Decimal(13, 10),
+    consumption_interpolated_quality_percent Decimal(13, 10),
+    consumption_incomplete_quality_percent Decimal(13, 10),
 
     -- Convenience only. Detailed fields above are authoritative.
-    quality_percent Decimal(5, 2),
+    quality_percent Decimal(13, 10),
 
     command_id String,
     calculation_run_id String,

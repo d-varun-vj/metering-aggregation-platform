@@ -62,12 +62,53 @@ client_id, location_id, group_id, measurement_id, read_time_utc
 
 See `clickhouse/ddl`.
 
-Rollup quality percentages use `Decimal(13, 10)`. This retains the calculation
+15-minute and rollup quality percentages use `Decimal(13, 10)`. This retains the calculation
 core's scale-10 `RoundingMode.HALF_UP` results, including the full
 `100.0000000000` value. The four detailed percentages remain authoritative;
 the generic percentage is convenience-only.
 
-Rollup quality sums use `Decimal(18, 6)`. That is lossless while 15-minute
-Measurement quality is stored with the current two-decimal contract. A future
-increase in 15-minute source-quality scale must review the sum-column scale as
-part of the same schema change.
+Rollup quality sums use `Decimal(18, 10)`, retaining exact scale-10 source sums
+for the supported hourly/day/month/year horizons.
+
+All Measurement rollup tables store both ends of the bucket in UTC and local
+form: `bucket_start_utc`, `bucket_end_utc`, `bucket_start_local`, and
+`bucket_end_local`, together with `time_zone`. The UTC boundaries provide
+unambiguous identity and duration; the local boundaries provide the reporting
+contract across timezone and DST changes.
+
+Metering values use `Decimal(76, 20)`. This contains the observed legacy export
+(maximum scale 10) and the current scale-20 dependency-factor compatibility
+case without binary conversion. Reporting protobufs carry these values as
+plain decimal strings. A future adapter must validate precision and scale and
+reject an out-of-contract value; it must not silently round to fit ClickHouse.
+
+## Executable schema contract
+
+All six DDL files are executed by `tests:storage-contract` against pinned
+ClickHouse `26.4.4.38`. The executable checks cover the physical
+`Decimal(76, 20)` type, scale-10 quality round trips, nullable consumption and
+rollup statistics, exact UTC instants, local wall-clock fields, `ZoneId` text,
+and the two distinct UTC identities of the repeated Europe/Warsaw autumn hour.
+
+These tests validate the schema boundary only. They do not provide a
+production ClickHouse client, migration runner, or reporting query adapter.
+
+## Stateless adapter
+
+`adapters:clickhouse-reporting` now provides the first production storage
+boundary:
+
+- strict mappings for Input/Measurement 15-minute rows and all four rollup
+  tables;
+- rejection of out-of-contract decimals and sub-millisecond timestamps before
+  SQL execution;
+- correction writes through increasing `calculation_version`;
+- current-row reads using version/update ordering and `LIMIT 1 BY`, avoiding
+  unconditional `FINAL` queries;
+- mandatory client/identifier scoping and inclusive range predicates; and
+- exact nullable decimal and UTC/local/timezone mapping to reporting protobufs.
+
+Connection pooling, schema migration orchestration, batch writes, deletion
+markers, and retention operations remain outside this boundary. The current
+DDL has no tombstone marker, so deletion semantics must be designed explicitly
+rather than represented as a zero/null replacement row.

@@ -68,8 +68,9 @@ Validate:
 - consumption_interpolated_quality_percent
 - consumption_incomplete_quality_percent
 - quality_percent = min(all four)
-- incremental rollup denominator = expected 15-minute points
-- non-incremental rollup denominator = values_count
+- all rollup response denominators = elapsed timezone-aware 15-minute points
+- Warsaw spring/autumn daily denominators = 92/100
+- day/month/year integral materialized quality-sum conversion
 
 ## Rollup validation
 
@@ -105,3 +106,33 @@ Validate business endpoint distinctions:
 - interpolated/incomplete flags
 - gap filling behaviour
 - Measurement timezone timestamp presentation
+
+## Executable contract baseline
+
+Before production adapters, the Java reporting protobuf and ClickHouse schema
+are validated independently of the calculation core:
+
+- generated Java 17 messages preserve decimal text and optional presence;
+- all six DDL files execute on pinned ClickHouse `26.4.4.38`;
+- wide decimals and scale-10 quality survive insert/read round trips;
+- null consumption and statistics remain null rather than zero;
+- UTC/local boundary fields retain repeated Warsaw-hour identity.
+
+The next adapter milestone must reuse these contracts and must not weaken these
+assertions.
+
+## Stateless boundary baseline
+
+The first JDBC boundary is validated against the same pinned server for:
+
+- all six domain-to-table write mappings;
+- highest-version current-row reads before completeness filtering;
+- client and identifier isolation;
+- inclusive endpoints and deterministic order;
+- value-versus-consumption completeness predicates;
+- combined-data null-consumption behavior;
+- exact fixed-scale protobuf decimals and optional presence; and
+- repeated Europe/Warsaw local-hour identity through distinct UTC instants.
+
+Aggregate-series summary quality and quarter-edge responses remain outside
+this baseline until the existing partial-range evidence gap is resolved.

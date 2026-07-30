@@ -6,8 +6,9 @@ import java.util.Arrays;
 import java.util.Objects;
 
 public final class QualityCalculator {
-    public static final BigDecimal ZERO = new BigDecimal("0.00");
-    public static final BigDecimal HUNDRED = new BigDecimal("100.00");
+    public static final int LEGACY_QUALITY_SCALE = 10;
+    public static final BigDecimal ZERO = new BigDecimal("0.0000000000");
+    public static final BigDecimal HUNDRED = new BigDecimal("100.0000000000");
 
     private QualityCalculator() {
     }
@@ -20,12 +21,13 @@ public final class QualityCalculator {
             return ZERO;
         }
         return BigDecimal.valueOf(goodCount)
-                .multiply(HUNDRED)
-                .divide(BigDecimal.valueOf(totalCount), 2, RoundingMode.HALF_UP);
+                .divide(BigDecimal.valueOf(totalCount), LEGACY_QUALITY_SCALE, RoundingMode.HALF_UP)
+                .multiply(BigDecimal.valueOf(100L))
+                .setScale(LEGACY_QUALITY_SCALE, RoundingMode.HALF_UP);
     }
 
     public static BigDecimal min(BigDecimal... values) {
-        return minAtScale(2, values);
+        return minAtScale(LEGACY_QUALITY_SCALE, values);
     }
 
     public static BigDecimal percentFromSum(BigDecimal qualitySum, long denominator, int scale) {

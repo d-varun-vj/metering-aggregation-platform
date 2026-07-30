@@ -33,6 +33,9 @@ public final class MeasurementAggregator {
         Objects.requireNonNull(dependencies, "dependencies are required");
         Objects.requireNonNull(inputMetadataById, "inputMetadataById is required");
         Objects.requireNonNull(inputAggregates, "inputAggregates is required");
+        if (dependencies.isEmpty()) {
+            return List.of();
+        }
 
         Map<Long, Map<Instant, InputAggregate15m>> byInputAndTime = index(
                 measurement.clientId(), inputAggregates
@@ -59,7 +62,7 @@ public final class MeasurementAggregator {
             BucketValueQuality bucket = valueAt(
                     measurement.clientId(), dependencies, inputMetadataById, byInputAndTime, quarter
             );
-            if (bucket.activeInputCount == 0 || bucket.value == null) {
+            if (bucket.activeInputCount == 0) {
                 continue;
             }
             BigDecimal quality = QualityCalculator.min(
@@ -105,7 +108,7 @@ public final class MeasurementAggregator {
                     measurement.clientId(), dependencies, inputMetadataById, byInputAndTime, quarter
             );
             Instant nextQuarter = quarter.plusSeconds(QuarterTimeBuckets.QUARTER_MINUTES * 60);
-            if (current.activeInputCount == 0 || current.value == null) {
+            if (current.activeInputCount == 0) {
                 continue;
             }
 

@@ -1,0 +1,4 @@
+clientId	inputId	readTimeUtc	baseValue	initialValue	value	interpolated
+10	1001	2026-01-20T10:00:00Z	100	0	100	false
+10	1001	2026-01-20T10:15:00Z	110	0	110	false
+10	1002	2026-01-20T10:15:00Z	50	0	50	false

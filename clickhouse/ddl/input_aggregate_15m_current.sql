@@ -12,11 +12,11 @@ CREATE TABLE IF NOT EXISTS input_aggregate_15m_current
     read_time_utc DateTime64(3, 'UTC'),
 
     -- Optional validation fields during migration; can be removed later if not needed.
-    base_value_without_initial Nullable(Decimal(18, 6)),
-    initial_value Nullable(Decimal(18, 6)),
+    base_value_without_initial Nullable(Decimal(76, 20)),
+    initial_value Nullable(Decimal(76, 20)),
 
     -- Business value. Target behaviour: include initial_value if possible.
-    value Nullable(Decimal(18, 6)),
+    value Nullable(Decimal(76, 20)),
 
     interpolated UInt8,
 

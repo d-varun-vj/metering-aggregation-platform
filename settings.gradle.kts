@@ -15,6 +15,8 @@ dependencyResolutionManagement {
 rootProject.name = "metering-aggregation-platform"
 
 include(
+    "adapters:clickhouse-reporting",
+    "contracts:reporting-proto",
     "libs:domain-model",
     "libs:time-bucket-core",
     "libs:quality-core",

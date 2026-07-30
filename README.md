@@ -1,12 +1,24 @@
 # Metering Aggregation Platform
 
-This repository documents and will host the implementation of a production-ready enterprise IoT / utility metering aggregation platform.
+This repository contains the pure-Java compatibility calculation foundation
+and documents the remaining production-ready enterprise IoT / utility metering
+aggregation platform.
 
 The platform collects readings from utility devices, converts them into canonical Input readings, stores canonical historical readings cheaply, computes 15-minute Input aggregates, computes Measurement aggregates from Input aggregates, automatically refreshes hourly/daily/monthly/yearly rollups, and serves reporting data from precomputed aggregates.
 
 ## Current design status
 
-This repository is being initialized documentation-first. The agreed architecture is captured under `docs/architecture`, decisions under `docs/decisions`, starter contracts under `proto`, and initial ClickHouse schema drafts under `clickhouse/ddl`.
+Java 17 modules currently implement Input and Measurement 15-minute
+aggregation and Measurement hourly/daily/monthly/yearly rollups. A test-only
+golden harness compares 13 scenarios with legacy source-derived or database
+export expectations. The reporting protobuf now generates a Java 17 contract
+artifact, and executable contract tests run all six DDLs against pinned
+ClickHouse `26.4.4.38`. A stateless Java 17 JDBC boundary now writes the six
+aggregate tables and serves Input, Measurement, and rollup protobuf reads with
+legacy-compatible endpoint filtering. Runtime Kafka/Flink and a networked
+Reporting Service have not started. Architecture is under
+`docs/architecture`, decisions under `docs/decisions`, the source protobuf is
+under `proto`, and ClickHouse schemas are under `clickhouse/ddl`.
 
 ## Key rules
 
@@ -24,7 +36,8 @@ This repository is being initialized documentation-first. The agreed architectur
 - Historical reprocessing uses latest metadata.
 - Metadata changes trigger full-range reprocessing.
 - 15-minute aggregate changes automatically refresh hourly, daily, monthly, and yearly aggregates.
-- Quality is stored as percentage `0.00–100.00` and must match current aggregation semantics.
+- Quality is stored as a scale-10 percentage
+  `0.0000000000–100.0000000000` and must match legacy-visible semantics.
 
 ## Documentation index
 

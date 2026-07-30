@@ -50,26 +50,16 @@ Specific report APIs must continue to use the relevant detailed quality field.
 
 ## Higher-granularity quality denominator
 
-For incremental Measurements:
+Legacy source verification supersedes the former behaviour-specific split.
+For every Measurement behaviour:
 
 ```text
-denominator = expected 15-minute points
+denominator = elapsed timezone-aware minutes in the bucket / 15
 ```
 
-Example daily bucket:
-
-```text
-expected points = 96
-quality = SUM(15m quality percent) / 96
-```
-
-For non-incremental Measurements:
-
-```text
-denominator = values_count
-```
-
-This preserves the confirmed business behaviour.
+A normal daily bucket has 96 points. Europe/Warsaw spring and autumn
+transition days have 92 and 100 respectively. Day/month/year percentages also
+preserve the legacy materialized-view integral quality-sum conversion.
 
 ## Hourly granularity
 

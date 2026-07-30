@@ -5,7 +5,7 @@
 Quality is stored as percentage:
 
 ```text
-0.00 to 100.00
+0.0000000000 to 100.0000000000
 ```
 
 Legacy ratio values `0.0–1.0` must be converted:
@@ -96,49 +96,35 @@ consumption_interpolated_quality_percent =
 
 ## Higher granularity denominator
 
-Incremental Measurements:
+The legacy aggregate-response calculator does not branch on Measurement
+behaviour. For both incremental and non-incremental Measurements it uses:
 
 ```text
-denominator = expected 15-minute points in bucket
+denominator = elapsed whole minutes between timezone-aware bucket boundaries / 15
 ```
 
-Example daily:
-
-```text
-96 expected points
-```
-
-The compatibility denominator is nominal calendar arithmetic, independent of
-DST elapsed duration:
-
-```text
-hourly  = 4
-daily   = 96
-monthly = local calendar days in month * 96
-yearly  = local calendar days in year * 96
-```
-
-Non-incremental Measurements:
-
-```text
-denominator = values_count
-```
-
-This preserves current business-confirmed behaviour.
+Consequently a normal hour/day uses 4/96 points, a Europe/Warsaw spring day
+uses 92, and an autumn day uses 100. Monthly and yearly denominators likewise
+follow actual UTC elapsed duration between local-calendar boundaries.
 
 Each rollup quality field is calculated from the sum of its corresponding
-15-minute percentage field divided by the selected denominator. Rollup
+15-minute percentage field divided by that denominator. Rollup
 division uses legacy calculation scale 10 with `RoundingMode.HALF_UP`. Results
-remain bounded to `0.0000000000–100.0000000000`; this matters on a 25-hour DST
-day where 100 actual full-quality quarters are divided by the required nominal
-denominator of 96.
+remain bounded to `0.0000000000–100.0000000000`.
 
-The ClickHouse rollup DDL uses `Decimal(13, 10)` for each detailed quality
+The legacy day/month/year continuous-aggregate entity declares each SQL
+`SUM(numeric_quality)` as Java `long`. Therefore the client-visible path first
+truncates each materialized ratio sum toward zero before division. The new
+calculation core preserves this response quirk for day/month/year percentages
+while retaining exact percentage sums in their authoritative sum fields.
+Hourly aggregation is constructed from quarter rows and does not perform this
+integral materialized-view conversion.
+
+The ClickHouse 15-minute and rollup DDL uses `Decimal(13, 10)` for each detailed quality
 percentage and the convenience percentage so values such as
 `100.0000000000` are persisted without loss. The quality-sum columns remain
-`Decimal(18, 6)`, which is lossless for the current two-decimal 15-minute
-source-quality contract. Their scale must be revisited if the source-quality
-contract later moves beyond six decimal places.
+`Decimal(18, 10)`, which retains scale-10 source-quality sums across the
+supported rollup horizon.
 
 ## Flags
 

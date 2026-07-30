@@ -197,7 +197,7 @@ class MeasurementAggregatorTest {
     }
 
     @Test
-    void doesNotProduceNonIncrementalAggregateWhenAllCurrentInputValuesAreMissing() {
+    void preservesLegacyNonIncrementalNullRowWhenAllCurrentInputValuesAreMissing() {
         Instant t = Instant.parse("2025-05-01T10:00:00Z");
 
         List<MeasurementAggregate15m> result = aggregator.aggregate(
@@ -209,11 +209,18 @@ class MeasurementAggregatorTest {
                 t
         );
 
-        assertThat(result).isEmpty();
+        assertThat(result).singleElement().satisfies(aggregate -> {
+            assertThat(aggregate.value()).isNull();
+            assertThat(aggregate.consumption()).isNull();
+            assertThat(aggregate.valueIncompleteQualityPercent())
+                    .isEqualTo(new BigDecimal("0.0000000000"));
+            assertThat(aggregate.valueInterpolatedQualityPercent())
+                    .isEqualTo(new BigDecimal("0.0000000000"));
+        });
     }
 
     @Test
-    void doesNotProduceIncrementalAggregateWhenAllCurrentValuesAreMissingEvenIfNextValuesExist() {
+    void preservesLegacyIncrementalNullRowWhenCurrentValueIsMissing() {
         Instant t = Instant.parse("2025-05-01T10:00:00Z");
         Instant next = Instant.parse("2025-05-01T10:15:00Z");
 
@@ -226,7 +233,16 @@ class MeasurementAggregatorTest {
                 t
         );
 
-        assertThat(result).isEmpty();
+        assertThat(result).singleElement().satisfies(aggregate -> {
+            assertThat(aggregate.value()).isNull();
+            assertThat(aggregate.consumption()).isNull();
+            assertThat(aggregate.valueIncompleteQualityPercent())
+                    .isEqualTo(new BigDecimal("0.0000000000"));
+            assertThat(aggregate.consumptionIncompleteQualityPercent())
+                    .isEqualTo(new BigDecimal("50.0000000000"));
+            assertThat(aggregate.consumptionInterpolatedQualityPercent())
+                    .isEqualTo(new BigDecimal("50.0000000000"));
+        });
     }
 
     @Test

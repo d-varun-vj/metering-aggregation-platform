@@ -2,170 +2,146 @@
 
 ## Status
 
-Legacy golden-compatibility test harness, first verified fixtures, and the
-bounded ClickHouse rollup-quality precision contract are implemented.
-Compatibility is proven only for five selected source-derived scenarios plus
-supplied legacy Input and Measurement database exports. No runtime adapter or
-event-flow milestone has started.
+Legacy calculation discrepancy resolution is complete for the currently
+identified source-proven cases. The pure-Java core, 13 golden scenarios,
+generated Java 17 reporting contract, and executable ClickHouse schema
+contracts pass a clean Java 17 build. The stateless ClickHouse storage/reporting
+boundary now writes all six aggregate tables and implements the five generated
+read request types. This is selected-fixture compatibility, not universal
+endpoint equivalence. No runtime Kafka, Flink, gRPC server, or application
+framework was introduced.
 
-## Completed scope
+## Compatibility changes completed
 
-- added the test-only Java 17 module `tests:legacy-compatibility`;
-- disabled its JAR task so it does not publish a production artifact;
-- depended only on the four pure calculation libraries plus the repository's
-  existing JUnit 5 and AssertJ test dependencies;
-- added a JDK-only properties/TSV fixture loader plus direct legacy Input CSV
-  database-export loading;
-- added exact ordered comparison helpers with field-level differences,
-  null-versus-zero detection, numeric `BigDecimal` comparison, and exact
-  scale checks where scale-10 compatibility is required;
-- added fixture provenance validation;
-- restored the root shared-library toolchain and bytecode target from Java 21
-  to Java 17, as required for Flink-reusable shared modules;
-- documented fixture creation, provenance, current validation progress, and
-  open discrepancies under `docs/compatibility`;
-- left all production calculation classes, domain records, protobuf contracts,
-  and legacy source unchanged.
+- `QuarterTimeBuckets` now uses the legacy minute-only end rounding, so an end
+  such as `00:15:30` resolves to `00:15`.
+- `InputAggregator` preserves the shared legacy single-reading exception.
+- Incremental Input gap classification excludes quarters that equal a real
+  boundary reading and uses the strict legacy threshold without floating point.
+- Equal canonical duplicate values collapse; conflicting duplicate values are
+  rejected because legacy source defines no deterministic winner.
+- `MeasurementAggregator` retains quarters whose active Input contributions
+  are all missing, with nullable value/consumption and populated quality.
+- Incremental consumption continues to sum complete signed/factored per-Input
+  deltas only.
+- `QualityCalculator` normalizes the legacy scale-10 ratio result to a
+  scale-10 percentage.
+- `MeasurementRollupAggregator` uses elapsed timezone-aware quarter points for
+  both behaviours: normal/spring/autumn Warsaw days use 96/92/100.
+- Day/month/year client-visible quality percentages preserve the legacy
+  integral materialized-view quality-sum mapping; exact sums remain retained.
+- Consumption rollup statistics use legacy scale 10 `HALF_UP`, including null
+  consumption behavior.
 
-The subsequent storage-contract milestone:
+ADR-0016 records the rollup compatibility decision. ADR-0017 records the
+lossless decimal storage/wire decision. ADR-0018 records the executable
+contract gate before production adapters. ADR-0019 records the stateless JDBC
+boundary, current-version selection, and endpoint-specific filtering.
 
-- added the test-only Java 17 module `tests:storage-contract`, with its JAR
-  task disabled and no production dependencies;
-- changed the five rollup quality percentage columns in every hourly, daily,
-  monthly, and yearly ClickHouse DDL from `Decimal(5, 2)` to
-  `Decimal(13, 10)`;
-- retained the rollup quality sums as `Decimal(18, 6)`, which is lossless for
-  the current two-decimal 15-minute quality contract; and
-- added a focused resource-level contract test for all four rollup DDL files.
-
-## Fixture inventory
+## Golden fixture inventory
 
 | Provenance | Count |
 |---|---:|
 | `LEGACY_EXECUTION_EXPORT` | 0 |
 | `LEGACY_DATABASE_EXPORT` | 2 |
-| `LEGACY_CODE_VERIFIED` | 7 |
-| `SPECIFICATION_ONLY` | 3 |
-| **Total** | **12** |
+| `LEGACY_CODE_VERIFIED` | 11 |
+| `SPECIFICATION_ONLY` | 0 |
+| **Total** | **13** |
 
-The legacy-code-verified fixtures cover:
+The database fixtures prove 1,484 Input rows for Input `21202505169` and 1,482
+automatic incremental Measurement rows for Measurement `21202505171`. The
+source-verified fixtures cover Input boundaries/interpolation/strict next,
+single-reading and range-rounding cases, automatic/virtual/incremental
+Measurements, incomplete endpoint pairs, sign/factor, four quality fields,
+normal rollups, and Warsaw spring/autumn DST rollups.
 
-1. incremental Input boundary readings, scale-10 interpolation, inclusive
-   range, and stored-versus-business initial value;
-2. non-incremental strict next-value selection, including rejection at exactly
-   15 minutes and absent-row missingness;
-3. Automatic non-incremental Measurement sign/factor, value, consumption, and
-   complete quality;
-4. Virtual non-incremental Measurement with PLUS/MINUS, distinct factors,
-   partial Input data, interpolation, and detailed quality; and
-5. incremental Measurement with an extra next point, complete per-Input
-   deltas, and dependency sign/factor.
+The deleted `KnownLegacyInputMismatchTest` is no longer needed: its two cases
+now pass the ordinary exact golden comparator.
 
-All five match the current pure-Java aggregation core exactly.
+## Storage and reporting contract
 
-The database-export fixture covers incremental Input `21202505169` across
-2,304 raw readings and 1,484 consecutive stored quarter rows. All stored
-scale-10 values and all interpolation flags match. The flags independently
-establish a 600-second reporting interval: 257 rows are interpolated because
-their bounding gaps are 901 or 902 seconds, strictly greater than the legacy
-900-second threshold.
+- All aggregate metering fields use ClickHouse `Decimal(76, 20)`.
+- All 15-minute and rollup quality percentages use `Decimal(13, 10)`.
+- Rollup quality sums use `Decimal(18, 10)`.
+- All rollup DDLs carry both UTC/local bucket boundaries and `time_zone`.
+- Protobuf metering and quality values are plain decimal strings, with
+  presence for nullable values/statistics; no `double` or `float` remains.
+- `contracts:reporting-proto` generates Java 17 messages and descriptors using
+  pinned protobuf/protoc `4.35.0`.
+- Contract tests prove exact protobuf decimal/presence round trips.
+- All six DDLs execute against pinned ClickHouse `26.4.4.38`; insert/read tests
+  prove wide-decimal scale, scale-10 quality, null consumption/statistics,
+  UTC/local boundaries, and distinct repeated Warsaw-hour identities.
+- `adapters:clickhouse-reporting` validates decimals/timestamps before writes,
+  writes Input/Measurement quarter rows and four rollup granularities, resolves
+  current calculation versions, and maps five read operations to protobuf.
+- Reading, consumption, and combined completeness predicates match the
+  normalized legacy repository conditions. Aggregate filtering follows the
+  documented consumption-oriented target contract.
 
-The second database-export fixture validates automatic incremental
-Measurement `21202505171`, whose only dependency is Input `21202505169` with
-`PLUS` sign and factor `1`. The harness first recalculates and compares all
-1,484 Input quarters, then uses those calculated rows to compare 1,482
-Measurement quarters. All values, `T+15m - T` consumptions, and four quality
-fields match. The export includes 257 zero value-interpolation ratios, 514
-half-quality consumption-interpolation ratios, and complete quality for every
-current/next pair.
-
-Two further code-verified fixtures preserve known unresolved differences:
-
-1. the legacy shared single-reading branch emits a `00:00` incremental row
-   from a sole `00:10` reading, while the current calculator emits no row;
-2. legacy rounds a range end of `00:15:30` to `00:15`, while the current core
-   emits an additional `00:30` quarter.
-
-`KnownLegacyInputMismatchTest` confirms that the standard comparator detects
-both differences and separately asserts the exact current output. These are
-not counted as successful compatibility matches.
-
-The normal-day, Warsaw spring-DST, and Warsaw autumn-DST rollup fixtures are
-`SPECIFICATION_ONLY`. They validate the harness and confirmed target rules but
-are not counted as old-versus-new compatibility evidence because they were not
-derived from a legacy execution or database export. The legacy checkout does
-contain continuous-aggregate SQL and response calculation code; that source
-exposes denominator conflicts recorded below.
-
-## Open compatibility questions
-
-- Legacy `AbstractInputCalculationService.calculateForSingle` can emit an
-  incremental quarter from one later reading within 15 minutes; current
-  `InputAggregator` requires both interpolation boundaries.
-- Legacy end-range rounding ignores seconds when the minute is already on a
-  quarter, whereas the current core advances to the next quarter.
-- Legacy rollup response code uses elapsed 15-minute points for every
-  Measurement behaviour. This conflicts with the documented non-incremental
-  `values_count` denominator.
-- Legacy elapsed-time rollup denominators are 92 and 100 on Europe/Warsaw
-  spring and autumn transition days. This conflicts with the documented fixed
-  denominator of 96.
-- Partial-bucket endpoint conventions, duplicate raw-reading tie-breaking, and
-  fractional continuous-aggregate quality mapping through legacy `long`
-  fields still require execution or database evidence.
-
-These are recorded with exact sources and decision options in
-`docs/compatibility/OPEN-DISCREPANCIES.md`. No new rule was selected in this
-milestone.
-
-## Completion evidence
+## Verification
 
 ```text
+:libs:time-bucket-core:test       BUILD SUCCESSFUL
+:libs:quality-core:test           BUILD SUCCESSFUL
+:libs:aggregation-core:test       BUILD SUCCESSFUL
 :tests:legacy-compatibility:test  BUILD SUCCESSFUL
+:contracts:reporting-proto:test   BUILD SUCCESSFUL
+:adapters:clickhouse-reporting:test BUILD SUCCESSFUL
 :tests:storage-contract:test      BUILD SUCCESSFUL
-./gradlew clean test             BUILD SUCCESSFUL
+./gradlew clean test              BUILD SUCCESSFUL
 ```
 
-The clean build executed 69 tests with zero failures, errors, or skips:
+The clean build executed 100 tests: 100 passed, 0 failed, 0 errored, and 0 were
+skipped. Dependency reports keep the calculation modules free of application
+frameworks. The generated contract depends only on protobuf Java at runtime.
+The new adapter depends on the domain/contract modules plus the ClickHouse JDBC
+driver; Testcontainers remains test-only.
 
-- existing pure calculation tests: 54;
-- fixture-loader/provenance tests: 2;
-- matching golden scenario comparisons: 10;
-- known-mismatch evidence tests: 2; and
-- ClickHouse rollup quality precision contract tests: 1.
+## Remaining evidence limits
 
-Resolved dependency reports show:
+- There is no checked-in legacy rollup database/API export; rollup fixtures are
+  independently derived from production SQL and response classes.
+- Partial range edge plans that mix quarter and continuous-aggregate rows need
+  API-export fixtures before claiming complete response equivalence.
+- The supplied Measurement export covers `PLUS × 1`; other sign/factor and
+  incomplete cases are source-verified rather than RDS-export verified.
+- All-null legacy rollup consumption may hit null-sensitive old min/max code;
+  the new core returns nullable statistics instead of reproducing an exception.
+- Aggregate-series summary quality remains unset because partial-range and
+  wholly absent-bucket legacy denominators lack export-backed evidence.
+- The validated schema has no tombstone marker, so deletion/orphan removal is
+  not part of the current writer.
 
-- `domain-model`, `time-bucket-core`, and `quality-core` have empty production
-  runtime classpaths;
-- `aggregation-core` has only the other pure project modules at runtime;
-- `legacy-compatibility` has only the four project modules, JUnit, AssertJ, and
-  their test support dependencies;
-- `storage-contract` has an empty production runtime classpath and only the
-  shared JUnit/AssertJ dependencies on its test classpath;
-- no Spring, Flink, Kafka, SQS, ClickHouse client, JPA/Hibernate, Jackson, or
-  Lombok dependency is present.
+See `docs/compatibility/OPEN-DISCREPANCIES.md` for the resolution sources and
+these remaining evidence limits.
 
-## Review gate and recommended next milestone
+## Recommended next bounded milestone
 
-Do not claim complete legacy compatibility and do not begin runtime platform
-implementation from this milestone.
+Expand response compatibility evidence before adding network transport:
 
-The ClickHouse rollup-quality precision follow-up is complete. It did not
-select or change an aggregation denominator, DST rule, or legacy mismatch.
+1. obtain legacy partial-range and wholly absent-bucket aggregate exports;
+2. resolve the aggregate-series summary quality denominator and add fixtures;
+3. represent and validate quarter-edge responses in the protobuf;
+4. then add a thin gRPC transport around the stateless boundary;
+5. do not change the verified aggregation calculators.
 
-The smallest safe next milestone is legacy evidence reconciliation:
+Keep Kafka/Flink aggregation jobs outside that milestone.
 
-1. add incomplete incremental Measurement quality fixtures using the four
-   numeric legacy quality fields now present in source;
-2. add separate legacy rollup expectations for normal, sparse
-   non-incremental, spring-DST, and autumn-DST cases;
-3. obtain explicit decisions on the two preserved Input mismatches and the
-   rollup denominator conflicts;
-4. correct one production behavior at a time in separately approved
-   milestones.
+## Commands
 
-After those decisions, the next storage milestone should validate the entire
-ClickHouse DDL against the domain records, including nullable consumption and
-both local rollup boundaries, before adding a ClickHouse client or migration
-runner.
+```bash
+./gradlew :libs:time-bucket-core:test
+./gradlew :libs:quality-core:test
+./gradlew :libs:aggregation-core:test
+./gradlew :tests:legacy-compatibility:test
+./gradlew :contracts:reporting-proto:test
+./gradlew :adapters:clickhouse-reporting:test
+./gradlew :tests:storage-contract:test
+./gradlew clean test
+./gradlew :libs:aggregation-core:dependencies --configuration runtimeClasspath
+./gradlew :contracts:reporting-proto:dependencies --configuration runtimeClasspath
+./gradlew :adapters:clickhouse-reporting:dependencies --configuration runtimeClasspath
+./gradlew :tests:legacy-compatibility:dependencies --configuration testRuntimeClasspath
+./gradlew :tests:storage-contract:dependencies --configuration testRuntimeClasspath
+```

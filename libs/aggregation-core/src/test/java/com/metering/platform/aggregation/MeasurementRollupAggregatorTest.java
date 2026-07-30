@@ -57,6 +57,7 @@ class MeasurementRollupAggregatorTest {
         assertThat(rollup.valuesCount()).isEqualTo(4);
         assertThat(rollup.expected15mPoints()).isEqualTo(4);
         assertThat(rollup.valueIncompleteQualitySum()).isEqualByComparingTo("250");
+        assertThat(rollup.valueIncompleteQualitySum().scale()).isEqualTo(10);
         assertThat(rollup.valueInterpolatedQualitySum()).isEqualByComparingTo("300");
         assertThat(rollup.consumptionIncompleteQualitySum()).isEqualByComparingTo("200");
         assertThat(rollup.consumptionInterpolatedQualitySum()).isEqualByComparingTo("150");
@@ -89,7 +90,7 @@ class MeasurementRollupAggregatorTest {
     }
 
     @Test
-    void nonIncrementalQualityUsesOnlyTheActualValuesCount() {
+    void nonIncrementalQualityUsesLegacyElapsedQuarterPoints() {
         MeasurementRollupAggregate rollup = aggregateOne(
                 metadata(MetricBehaviour.NON_INCREMENTAL, WARSAW),
                 AggregationGranularity.HOURLY,
@@ -103,8 +104,8 @@ class MeasurementRollupAggregatorTest {
 
         assertThat(rollup.valuesCount()).isEqualTo(2);
         assertThat(rollup.expected15mPoints()).isEqualTo(4);
-        assertThat(rollup.valueIncompleteQualityPercent()).isEqualTo(new BigDecimal("75.0000000000"));
-        assertThat(rollup.qualityPercent()).isEqualTo(new BigDecimal("75.0000000000"));
+        assertThat(rollup.valueIncompleteQualityPercent()).isEqualTo(new BigDecimal("37.5000000000"));
+        assertThat(rollup.qualityPercent()).isEqualTo(new BigDecimal("37.5000000000"));
     }
 
     @Test
@@ -239,7 +240,7 @@ class MeasurementRollupAggregatorTest {
     }
 
     @Test
-    void springDstDayUsesTwentyThreeHourUtcBoundaryButNominalNinetySixPointDenominator() {
+    void springDstDayUsesLegacyNinetyTwoElapsedPointDenominator() {
         Instant start = Instant.parse("2025-03-29T23:00:00Z");
         List<MeasurementAggregate15m> actualLocalDayRows = fullQualityRows(start, 92);
 
@@ -253,13 +254,13 @@ class MeasurementRollupAggregatorTest {
 
         assertThat(Duration.between(rollup.bucketStartUtc(), rollup.bucketEndUtc())).isEqualTo(Duration.ofHours(23));
         assertBoundaries(rollup, "2025-03-29T23:00:00Z", "2025-03-30T22:00:00Z",
-                "2025-03-30T00:00:00", "2025-03-31T00:00:00", 96);
+                "2025-03-30T00:00:00", "2025-03-31T00:00:00", 92);
         assertThat(rollup.valuesCount()).isEqualTo(92);
-        assertThat(rollup.valueIncompleteQualityPercent()).isEqualTo(new BigDecimal("95.8333333333"));
+        assertThat(rollup.valueIncompleteQualityPercent()).isEqualTo(new BigDecimal("100.0000000000"));
     }
 
     @Test
-    void autumnDstDayUsesTwentyFiveHourUtcBoundaryAndCapsNominalQualityAtOneHundred() {
+    void autumnDstDayUsesLegacyOneHundredElapsedPointDenominator() {
         Instant start = Instant.parse("2025-10-25T22:00:00Z");
         List<MeasurementAggregate15m> actualLocalDayRows = fullQualityRows(start, 100);
 
@@ -273,7 +274,7 @@ class MeasurementRollupAggregatorTest {
 
         assertThat(Duration.between(rollup.bucketStartUtc(), rollup.bucketEndUtc())).isEqualTo(Duration.ofHours(25));
         assertBoundaries(rollup, "2025-10-25T22:00:00Z", "2025-10-26T23:00:00Z",
-                "2025-10-26T00:00:00", "2025-10-27T00:00:00", 96);
+                "2025-10-26T00:00:00", "2025-10-27T00:00:00", 100);
         assertThat(rollup.valuesCount()).isEqualTo(100);
         assertThat(rollup.valueIncompleteQualityPercent()).isEqualTo(new BigDecimal("100.0000000000"));
     }
@@ -344,7 +345,7 @@ class MeasurementRollupAggregatorTest {
     }
 
     @Test
-    void preservesOneThirdAndTwoThirdsQualityAtLegacyScaleTen() {
+    void sparseNonIncrementalQualityStillUsesFourElapsedHourlyPoints() {
         MeasurementRollupAggregate rollup = aggregateOne(
                 metadata(MetricBehaviour.NON_INCREMENTAL, WARSAW),
                 AggregationGranularity.HOURLY,
@@ -357,11 +358,29 @@ class MeasurementRollupAggregatorTest {
                 "2025-05-01T10:30:00Z"
         );
 
-        assertThat(rollup.valueIncompleteQualityPercent()).isEqualTo(new BigDecimal("33.3333333333"));
-        assertThat(rollup.valueInterpolatedQualityPercent()).isEqualTo(new BigDecimal("66.6666666667"));
-        assertThat(rollup.consumptionIncompleteQualityPercent()).isEqualTo(new BigDecimal("33.3333333333"));
-        assertThat(rollup.consumptionInterpolatedQualityPercent()).isEqualTo(new BigDecimal("66.6666666667"));
-        assertThat(rollup.qualityPercent()).isEqualTo(new BigDecimal("33.3333333333"));
+        assertThat(rollup.valueIncompleteQualityPercent()).isEqualTo(new BigDecimal("25.0000000000"));
+        assertThat(rollup.valueInterpolatedQualityPercent()).isEqualTo(new BigDecimal("50.0000000000"));
+        assertThat(rollup.consumptionIncompleteQualityPercent()).isEqualTo(new BigDecimal("25.0000000000"));
+        assertThat(rollup.consumptionInterpolatedQualityPercent()).isEqualTo(new BigDecimal("50.0000000000"));
+        assertThat(rollup.qualityPercent()).isEqualTo(new BigDecimal("25.0000000000"));
+    }
+
+    @Test
+    void dailyQualityPercentUsesLegacyIntegralContinuousAggregateSumMapping() {
+        MeasurementRollupAggregate rollup = aggregateOne(
+                metadata(MetricBehaviour.INCREMENTAL, ZoneId.of("UTC")),
+                AggregationGranularity.DAILY,
+                List.of(row(
+                        "2025-05-01T00:00:00Z", "10", "1",
+                        "50", "50", "50", "50"
+                )),
+                "2025-05-01T00:00:00Z",
+                "2025-05-01T00:00:00Z"
+        );
+
+        assertThat(rollup.valueIncompleteQualitySum()).isEqualByComparingTo("50");
+        assertThat(rollup.valueIncompleteQualityPercent())
+                .isEqualTo(new BigDecimal("0.0000000000"));
     }
 
     @Test

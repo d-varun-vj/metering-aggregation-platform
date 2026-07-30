@@ -58,10 +58,13 @@ gradle test
 
 If using an IDE, import the repository as a Gradle project and run the unit tests.
 
-## Next implementation steps
+## Subsequent work completed
 
-1. Add real old-vs-new golden samples as they become available.
-2. Add rollup calculation core, including both confirmed quality denominators.
-3. Add ClickHouse DDL validation fixtures.
-4. Add reporting protobuf contracts.
-5. Add Docker Compose services.
+1. Added database-export and source-verified old-vs-new golden samples.
+2. Added the rollup calculation core and aligned its denominator/DST behavior
+   through ADR-0016.
+3. Added ClickHouse DDL contract tests and the lossless decimal decision in
+   ADR-0017.
+4. Added reporting protobuf drafts using plain decimal strings.
+
+Runtime adapters and Docker-based integration remain future milestones.

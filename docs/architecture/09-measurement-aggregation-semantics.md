@@ -49,6 +49,13 @@ Absent Input rows are reconstructed as missing 15-minute points.
 
 A Measurement should still be produced when possible with degraded quality according to existing semantics.
 
+If one or more Inputs are active but every value contribution is missing, the
+legacy calculator still produces the quarter row. Its `value` is `null`; a
+non-incremental `consumption` is also `null`, and an incremental consumption is
+`null` unless at least one active Input has a complete current/next pair. The
+four detailed quality fields remain populated. No row is emitted only when no
+dependency is active for that quarter.
+
 ## Timestamps and timezone
 
 Storage and processing use UTC timestamps for ordering and partitioning.
@@ -91,4 +98,4 @@ created_at
 updated_at
 ```
 
-`value` and `consumption` are both required.
+`value` and `consumption` are nullable to preserve missing-quarter behaviour.

@@ -4,8 +4,8 @@ import com.metering.platform.domain.AggregationGranularity;
 import com.metering.platform.domain.MeasurementAggregate15m;
 import com.metering.platform.domain.MeasurementMetadata;
 import com.metering.platform.domain.MeasurementRollupAggregate;
-import com.metering.platform.domain.MetricBehaviour;
 import com.metering.platform.quality.QualityCalculator;
+import com.metering.platform.time.QuarterTimeBuckets;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -26,8 +26,6 @@ import java.util.TreeMap;
 
 public final class MeasurementRollupAggregator {
     private static final int LEGACY_CALCULATION_SCALE = 10;
-    private static final long QUARTERS_PER_HOUR = 4;
-    private static final long QUARTERS_PER_DAY = 96;
 
     public List<MeasurementRollupAggregate> aggregate(
             MeasurementMetadata measurement,
@@ -75,9 +73,7 @@ public final class MeasurementRollupAggregator {
     ) {
         List<MeasurementAggregate15m> rows = bucket.rows();
         long valuesCount = rows.size();
-        long qualityDenominator = measurement.behaviour() == MetricBehaviour.INCREMENTAL
-                ? bucket.boundaries().expected15mPoints()
-                : valuesCount;
+        long qualityDenominator = bucket.boundaries().expected15mPoints();
 
         BigDecimal consumption = null;
         BigDecimal minConsumption = null;
@@ -102,6 +98,9 @@ public final class MeasurementRollupAggregator {
                         LEGACY_CALCULATION_SCALE,
                         RoundingMode.HALF_UP
                 );
+        consumption = legacyVisibleValue(consumption);
+        minConsumption = legacyVisibleValue(minConsumption);
+        maxConsumption = legacyVisibleValue(maxConsumption);
 
         BigDecimal valueIncompleteQualitySum = sumQuality(
                 rows, MeasurementAggregate15m::valueIncompleteQualityPercent
@@ -117,16 +116,24 @@ public final class MeasurementRollupAggregator {
         );
 
         BigDecimal valueIncompleteQualityPercent = QualityCalculator.percentFromSum(
-                valueIncompleteQualitySum, qualityDenominator, LEGACY_CALCULATION_SCALE
+                legacyVisibleQualityNumerator(valueIncompleteQualitySum, granularity),
+                qualityDenominator,
+                LEGACY_CALCULATION_SCALE
         );
         BigDecimal valueInterpolatedQualityPercent = QualityCalculator.percentFromSum(
-                valueInterpolatedQualitySum, qualityDenominator, LEGACY_CALCULATION_SCALE
+                legacyVisibleQualityNumerator(valueInterpolatedQualitySum, granularity),
+                qualityDenominator,
+                LEGACY_CALCULATION_SCALE
         );
         BigDecimal consumptionIncompleteQualityPercent = QualityCalculator.percentFromSum(
-                consumptionIncompleteQualitySum, qualityDenominator, LEGACY_CALCULATION_SCALE
+                legacyVisibleQualityNumerator(consumptionIncompleteQualitySum, granularity),
+                qualityDenominator,
+                LEGACY_CALCULATION_SCALE
         );
         BigDecimal consumptionInterpolatedQualityPercent = QualityCalculator.percentFromSum(
-                consumptionInterpolatedQualitySum, qualityDenominator, LEGACY_CALCULATION_SCALE
+                legacyVisibleQualityNumerator(consumptionInterpolatedQualitySum, granularity),
+                qualityDenominator,
+                LEGACY_CALCULATION_SCALE
         );
         BigDecimal qualityPercent = QualityCalculator.minAtScale(
                 LEGACY_CALCULATION_SCALE,
@@ -151,7 +158,7 @@ public final class MeasurementRollupAggregator {
                 measurement.timeZone(),
                 first.value(),
                 consumption,
-                first.consumption(),
+                legacyVisibleValue(first.consumption()),
                 minConsumption,
                 maxConsumption,
                 avgConsumption,
@@ -176,7 +183,24 @@ public final class MeasurementRollupAggregator {
         return rows.stream()
                 .map(quality)
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(LEGACY_CALCULATION_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal legacyVisibleValue(BigDecimal value) {
+        return value == null ? null : value.setScale(LEGACY_CALCULATION_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal legacyVisibleQualityNumerator(
+            BigDecimal percentageSum,
+            AggregationGranularity granularity
+    ) {
+        if (granularity == AggregationGranularity.HOURLY) {
+            return percentageSum;
+        }
+        return percentageSum.movePointLeft(2)
+                .setScale(0, RoundingMode.DOWN)
+                .movePointRight(2);
     }
 
     private static BucketBoundaries boundaries(
@@ -187,31 +211,26 @@ public final class MeasurementRollupAggregator {
         ZonedDateTime readTime = readTimeUtc.atZone(timeZone);
         ZonedDateTime start;
         ZonedDateTime end;
-        long expected15mPoints;
 
         switch (granularity) {
             case HOURLY -> {
                 start = readTime.truncatedTo(ChronoUnit.HOURS);
                 end = start.plusHours(1);
-                expected15mPoints = QUARTERS_PER_HOUR;
             }
             case DAILY -> {
                 LocalDate day = readTime.toLocalDate();
                 start = day.atStartOfDay(timeZone);
                 end = day.plusDays(1).atStartOfDay(timeZone);
-                expected15mPoints = QUARTERS_PER_DAY;
             }
             case MONTHLY -> {
                 YearMonth month = YearMonth.from(readTime);
                 start = month.atDay(1).atStartOfDay(timeZone);
                 end = month.plusMonths(1).atDay(1).atStartOfDay(timeZone);
-                expected15mPoints = month.lengthOfMonth() * QUARTERS_PER_DAY;
             }
             case YEARLY -> {
                 Year year = Year.from(readTime);
                 start = year.atDay(1).atStartOfDay(timeZone);
                 end = year.plusYears(1).atDay(1).atStartOfDay(timeZone);
-                expected15mPoints = year.length() * QUARTERS_PER_DAY;
             }
             default -> throw new IllegalStateException("Unsupported granularity: " + granularity);
         }
@@ -221,7 +240,8 @@ public final class MeasurementRollupAggregator {
                 end.toInstant(),
                 start.toLocalDateTime(),
                 end.toLocalDateTime(),
-                expected15mPoints
+                ChronoUnit.MINUTES.between(start.toInstant(), end.toInstant())
+                        / QuarterTimeBuckets.QUARTER_MINUTES
         );
     }
 

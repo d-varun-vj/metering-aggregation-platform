@@ -1,23 +1,24 @@
 # Next Steps
 
-## Immediate next steps
+## Immediate bounded milestone
 
-1. Commit this documentation package.
-2. Create Gradle multi-module skeleton.
-3. Add protobuf generation.
-4. Implement pure Java `aggregation-core` tests.
-5. Add Docker Compose for Kafka/Flink/ClickHouse/MinIO/PostgreSQL.
-6. Implement ClickHouse schema migrations.
-7. Build reporting-service fixture queries.
+Expand aggregate-response compatibility evidence before adding a network
+service:
 
-## First GitHub issues to create
+1. obtain legacy API/database exports for partial aggregate ranges and wholly
+   absent buckets;
+2. resolve and test the two aggregate-series summary quality fields;
+3. add quarter-edge compatibility queries only after their exact response
+   contract is represented in protobuf;
+4. then add a thin stateless gRPC transport around the proven boundary;
+5. keep production calculation behavior unchanged.
 
-- Create Gradle multi-module build.
-- Implement time-bucket-core inclusive quarter generation.
-- Implement incremental Input interpolation tests.
-- Implement non-incremental Input bounded next-value tests.
-- Implement Measurement sign/factor calculator.
-- Implement Measurement quality calculator.
-- Implement ClickHouse DDL migration runner.
-- Implement reporting proto and server stub.
-- Implement local Docker Compose stack.
+## Following milestones
+
+1. Add reporting pagination/streaming and operational query limits.
+2. Build the live Input Flink adapter around the unchanged pure core.
+3. Build the dependent Measurement adapter and dirty-rollup refresh flow.
+4. Add metadata projection and historical orchestration.
+
+Kafka/Flink work must not begin by changing or duplicating the verified
+calculation algorithms.

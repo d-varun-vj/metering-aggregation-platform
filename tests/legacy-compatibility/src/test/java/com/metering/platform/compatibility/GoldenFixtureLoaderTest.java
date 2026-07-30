@@ -13,10 +13,7 @@ class GoldenFixtureLoaderTest {
 
     @Test
     void everyScenarioHasCompleteProvenanceAndExpectedClassificationCounts() {
-        List<GoldenScenario> scenarios = Stream.concat(
-                        LegacyGoldenCompatibilityTest.SCENARIOS.stream(),
-                        KnownLegacyInputMismatchTest.SCENARIOS.stream()
-                )
+        List<GoldenScenario> scenarios = LegacyGoldenCompatibilityTest.SCENARIOS.stream()
                 .map(loader::load)
                 .toList();
 
@@ -31,8 +28,8 @@ class GoldenFixtureLoaderTest {
         });
         assertThat(scenarios).filteredOn(s -> s.provenanceType() == ProvenanceType.LEGACY_EXECUTION_EXPORT).isEmpty();
         assertThat(scenarios).filteredOn(s -> s.provenanceType() == ProvenanceType.LEGACY_DATABASE_EXPORT).hasSize(2);
-        assertThat(scenarios).filteredOn(s -> s.provenanceType() == ProvenanceType.LEGACY_CODE_VERIFIED).hasSize(7);
-        assertThat(scenarios).filteredOn(s -> s.provenanceType() == ProvenanceType.SPECIFICATION_ONLY).hasSize(3);
+        assertThat(scenarios).filteredOn(s -> s.provenanceType() == ProvenanceType.LEGACY_CODE_VERIFIED).hasSize(11);
+        assertThat(scenarios).filteredOn(s -> s.provenanceType() == ProvenanceType.SPECIFICATION_ONLY).isEmpty();
     }
 
     @Test

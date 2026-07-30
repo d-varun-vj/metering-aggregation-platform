@@ -8,8 +8,9 @@ checked-in expectations that were derived independently from the legacy
 It has no production source set, publishes no JAR, and contains no application
 framework or persistence dependency.
 
-Passing `SPECIFICATION_ONLY` fixtures proves that the harness and current
-target contract agree. It does **not** prove old-versus-new compatibility.
+`SPECIFICATION_ONLY` remains an allowed provenance classification, but the
+current checked-in inventory contains none: all calculation fixtures are now
+legacy database-export or legacy-code verified.
 
 ## Scenario structure
 
@@ -58,7 +59,7 @@ legacyMeasurementAggregatesFile=measurement_value_aggregator.csv
 
 The loader fails if either declared export is missing or empty.
 
-The compatibility build copies those two checked-in source exports unchanged
+The compatibility build copies the checked-in source exports unchanged
 into the scenario resources. The loader maps the legacy columns to current
 domain types, but the expected aggregate values and flags continue to come
 directly from the legacy database export.
@@ -313,17 +314,17 @@ Failures produce a field-level diff.
 
 ## Current validation progress
 
-Twelve scenarios are checked in:
+Thirteen scenarios are checked in:
 
 | Provenance | Count | Scenarios |
 |---|---:|---|
 | `LEGACY_EXECUTION_EXPORT` | 0 | None available locally |
 | `LEGACY_DATABASE_EXPORT` | 2 | Incremental Input `21202505169`; automatic incremental Measurement `21202505171` built from that Input |
-| `LEGACY_CODE_VERIFIED` | 7 | Five matching calculation scenarios plus two known Input mismatch scenarios |
-| `SPECIFICATION_ONLY` | 3 | Normal rollup; Warsaw spring DST rollup; Warsaw autumn DST rollup |
+| `LEGACY_CODE_VERIFIED` | 11 | Eight Input/Measurement calculation scenarios plus normal, Warsaw spring-DST, and Warsaw autumn-DST rollups |
+| `SPECIFICATION_ONLY` | 0 | None |
 
-All five matching legacy-code-verified fixtures and both database-export
-fixtures currently match the pure-Java core. The Input database export
+All eleven legacy-code-verified fixtures and both database-export fixtures
+currently match the pure-Java core. The Input database export
 independently proves an Input reporting interval of 600 seconds: all 257 legacy
 `interpolated=true` rows occur when the bounding-reading gap is strictly
 greater than 900 seconds.
@@ -334,21 +335,25 @@ incremental `T+15m - T` consumption, current-point value quality, two-point
 consumption quality, and all four normalized quality fields for complete Input
 pairs, including interpolated endpoints.
 
-Two additional `LEGACY_CODE_VERIFIED` scenarios preserve unresolved
-incompatibilities and are executed separately by
-`KnownLegacyInputMismatchTest`:
+Two formerly mismatching `LEGACY_CODE_VERIFIED` scenarios now run through the
+normal golden comparator:
 
-- one incremental raw reading at `00:10` produces a legacy `00:00` row but no
-  current row;
-- a range ending at `00:15:30` ends at `00:15` in legacy but produces an extra
-  current `00:30` quarter.
+- one incremental raw reading at `00:10` produces the legacy `00:00` row;
+- a range ending at `00:15:30` ends at `00:15` in both implementations.
 
-These tests remain green by asserting the exact legacy expectation, confirming
-that the standard golden comparator detects the difference, and then asserting
-the exact current output. They are evidence of incompatibility, not passing
-old-versus-new matches.
+The incomplete incremental Measurement fixture independently proves that
+consumption uses only complete per-Input endpoint pairs and verifies all four
+quality percentages.
+
+The three rollup scenarios are now `LEGACY_CODE_VERIFIED`. Their expectations
+come from the production continuous-aggregate SQL,
+`AggregatedMeasurementValueAggregator`, `BaseContinuousAggregate`, and
+`ContinuousAggregateMapper`; they verify elapsed denominators 96/92/100 and
+the legacy day/month/year integral materialized-quality conversion.
+
 This is selected-fixture evidence, not a claim of complete legacy
-compatibility. See [OPEN-DISCREPANCIES.md](OPEN-DISCREPANCIES.md).
+compatibility. See [OPEN-DISCREPANCIES.md](OPEN-DISCREPANCIES.md) for resolved
+items and remaining evidence limits.
 
 ## Adding a scenario
 
@@ -357,12 +362,10 @@ compatibility. See [OPEN-DISCREPANCIES.md](OPEN-DISCREPANCIES.md).
 2. Create the scenario directory and complete provenance properties.
 3. Add only the applicable TSV files.
 4. Calculate expected values independently from the declared provenance.
-5. Add matching scenario IDs to `LegacyGoldenCompatibilityTest.SCENARIOS` or
-   unresolved source-proven differences to the appropriate known-mismatch
-   test list.
+5. Add matching scenario IDs to `LegacyGoldenCompatibilityTest.SCENARIOS`.
 6. Update the expected provenance counts in `GoldenFixtureLoaderTest`.
-7. If the verified fixture exposes a production mismatch, document it and do
-   not change production calculation code without review.
+7. If the verified fixture exposes a production mismatch, document and review
+   it before changing calculation behavior.
 
 ## Commands
 
