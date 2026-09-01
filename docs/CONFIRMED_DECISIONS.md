@@ -50,6 +50,14 @@
 - Current-table reporting selects the highest `calculation_version` per
   logical key before applying completeness filters; it does not depend on
   asynchronous ReplacingMergeTree merges or unconditional `FINAL` queries.
+- `calculation_run_id` and `calculation_version` are mandatory aggregate-write
+  provenance. `command_id` is optional and is populated only when an
+  originating historical/manual request exists; live aggregation must not
+  fabricate one.
+- Aggregate write batches are fully validated before a connection opens. Each
+  operation uses one connection and one prepared statement per populated
+  target table; retry safety comes from logical keys and calculation versions,
+  not cross-table transaction atomicity.
 - Reading endpoints filter on value incomplete quality. Consumption endpoints
   filter on consumption incomplete quality. Combined endpoints filter on
   value completeness and preserve the legacy zero-consumption-quality nulling

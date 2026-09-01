@@ -103,7 +103,7 @@ public final class InputAggregator {
             if (!input.isActiveAt(quarter)) {
                 continue;
             }
-            CanonicalInputReading previous = previousAtOrBefore(sorted, quarter);
+            CanonicalInputReading previous = previousForLegacySegment(sorted, quarter);
             CanonicalInputReading next = nextAtOrAfter(sorted, quarter);
             if (previous == null || next == null) {
                 continue;
@@ -148,11 +148,17 @@ public final class InputAggregator {
         return result;
     }
 
-    private static CanonicalInputReading previousAtOrBefore(List<CanonicalInputReading> sorted, Instant timestamp) {
+    private static CanonicalInputReading previousForLegacySegment(
+            List<CanonicalInputReading> sorted,
+            Instant timestamp
+    ) {
         CanonicalInputReading previous = null;
         for (CanonicalInputReading reading : sorted) {
             if (reading.readTimeUtc().isAfter(timestamp)) {
                 break;
+            }
+            if (reading.readTimeUtc().equals(timestamp)) {
+                return previous == null ? reading : previous;
             }
             previous = reading;
         }

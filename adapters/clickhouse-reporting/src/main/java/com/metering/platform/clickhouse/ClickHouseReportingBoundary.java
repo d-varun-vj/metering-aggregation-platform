@@ -8,12 +8,16 @@ import com.metering.aggregation.reporting.v1.GetMeasurementConsumptionsRequest;
 import com.metering.aggregation.reporting.v1.GetMeasurementConsumptionsResponse;
 import com.metering.aggregation.reporting.v1.GetMeasurementDataRequest;
 import com.metering.aggregation.reporting.v1.GetMeasurementDataResponse;
+import com.metering.aggregation.reporting.v1.GetMeasurementQuarterEdgesRequest;
+import com.metering.aggregation.reporting.v1.GetMeasurementQuarterEdgesResponse;
 import com.metering.aggregation.reporting.v1.GetMeasurementReadingsRequest;
 import com.metering.aggregation.reporting.v1.GetMeasurementReadingsResponse;
 import com.metering.aggregation.reporting.v1.InputSeries;
 import com.metering.aggregation.reporting.v1.InputValuePoint;
 import com.metering.aggregation.reporting.v1.MeasurementAggregatePoint;
 import com.metering.aggregation.reporting.v1.MeasurementAggregateSeries;
+import com.metering.aggregation.reporting.v1.MeasurementQuarterEdgeRequest;
+import com.metering.aggregation.reporting.v1.MeasurementQuarterEdges;
 import com.metering.aggregation.reporting.v1.MeasurementPoint;
 import com.metering.aggregation.reporting.v1.MeasurementSeries;
 import com.metering.aggregation.reporting.v1.QualityFields;
@@ -175,6 +179,43 @@ public final class ClickHouseReportingBoundary {
                 .build();
     }
 
+    public GetMeasurementQuarterEdgesResponse getMeasurementQuarterEdges(
+            GetMeasurementQuarterEdgesRequest request
+    ) throws SQLException {
+        Objects.requireNonNull(request, "request is required");
+        long clientId = requireClientId(request.getClientId());
+        InstantRange range = requireRange(request.hasRange(), request.getRange());
+        List<MeasurementEdgeRequest> measurements = requireMeasurementEdgeRequests(request.getMeasurementsList());
+
+        Map<Long, MeasurementEdges> edgesByMeasurement = new LinkedHashMap<>();
+        for (boolean allowIncomplete : List.of(false, true)) {
+            List<Long> measurementIds = measurements.stream()
+                    .filter(measurement -> measurement.allowIncomplete() == allowIncomplete)
+                    .map(MeasurementEdgeRequest::measurementId)
+                    .toList();
+            if (measurementIds.isEmpty()) {
+                continue;
+            }
+            for (MeasurementRow row : readMeasurementEdgeRows(clientId, measurementIds, range, allowIncomplete)) {
+                edgesByMeasurement.merge(
+                        row.measurementId(),
+                        new MeasurementEdges(row, row),
+                        (edges, next) -> new MeasurementEdges(edges.from(), next.to())
+                );
+            }
+        }
+
+        return GetMeasurementQuarterEdgesResponse.newBuilder()
+                .addAllMeasurements(edgesByMeasurement.entrySet().stream()
+                        .map(entry -> MeasurementQuarterEdges.newBuilder()
+                                .setMeasurementId(entry.getKey())
+                                .setFrom(toEdgePoint(entry.getValue().from()))
+                                .setTo(toEdgePoint(entry.getValue().to()))
+                                .build())
+                        .toList())
+                .build();
+    }
+
     private List<MeasurementSeries> readMeasurementSeries(
             long clientId,
             List<Long> measurementIds,
@@ -250,6 +291,31 @@ public final class ClickHouseReportingBoundary {
         return rows;
     }
 
+    private List<MeasurementRow> readMeasurementEdgeRows(
+            long clientId,
+            List<Long> measurementIds,
+            InstantRange range,
+            boolean allowIncomplete
+    ) throws SQLException {
+        String filter = allowIncomplete
+                ? ""
+                : " WHERE value_incomplete_quality_percent >= " + COMPLETE_QUALITY;
+        String sql = "SELECT * FROM (" + currentMeasurementRowsQuery(measurementIds.size()) + ") current_rows"
+                + filter + " ORDER BY measurement_id, read_time_epoch_millis";
+
+        List<MeasurementRow> rows = new ArrayList<>();
+        try (Connection connection = connectionProvider.openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindScope(statement, clientId, measurementIds, range);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    rows.add(measurementRow(result));
+                }
+            }
+        }
+        return rows;
+    }
+
     private List<AggregateRow> readRollupAggregates(
             long clientId,
             List<Long> measurementIds,
@@ -318,6 +384,21 @@ public final class ClickHouseReportingBoundary {
                 && !allowIncomplete
                 && row.quality().consumptionIncomplete().compareTo(BigDecimal.ZERO) == 0;
         if (endpoint != MeasurementEndpoint.READING && !suppressCombinedConsumption && row.consumption() != null) {
+            point.setConsumption(ClickHouseDecimalContract.meteringText(row.consumption(), "consumption"));
+        }
+        return point.build();
+    }
+
+    private static MeasurementPoint toEdgePoint(MeasurementRow row) {
+        MeasurementPoint.Builder point = MeasurementPoint.newBuilder()
+                .setReadTime(ClickHouseTimeContract.formatLocalForResponse(row.readTimeLocal()))
+                .setReadTimeUtc(row.readTimeUtc().toString())
+                .setTimeZone(row.timeZone().getId())
+                .setQuality(toQualityFields(row.quality()));
+        if (row.value() != null) {
+            point.setValue(ClickHouseDecimalContract.meteringText(row.value(), "value"));
+        }
+        if (row.consumption() != null) {
             point.setConsumption(ClickHouseDecimalContract.meteringText(row.consumption(), "consumption"));
         }
         return point.build();
@@ -533,6 +614,25 @@ public final class ClickHouseReportingBoundary {
         return List.copyOf(unique);
     }
 
+    private static List<MeasurementEdgeRequest> requireMeasurementEdgeRequests(
+            List<MeasurementQuarterEdgeRequest> requests
+    ) {
+        if (requests == null || requests.isEmpty()) {
+            throw new IllegalArgumentException("measurements must not be empty");
+        }
+        TreeSet<Long> measurementIds = new TreeSet<>();
+        List<MeasurementEdgeRequest> normalized = new ArrayList<>();
+        for (MeasurementQuarterEdgeRequest request : requests) {
+            long measurementId = requireClientId(request.getMeasurementId());
+            if (!measurementIds.add(measurementId)) {
+                throw new IllegalArgumentException("measurements must not include the same measurement more than once");
+            }
+            normalized.add(new MeasurementEdgeRequest(measurementId, request.getAllowIncomplete()));
+        }
+        normalized.sort(java.util.Comparator.comparingLong(MeasurementEdgeRequest::measurementId));
+        return List.copyOf(normalized);
+    }
+
     private static InstantRange requireRange(boolean present, TimeRange range) {
         if (!present) {
             throw new IllegalArgumentException("range is required");
@@ -615,6 +715,12 @@ public final class ClickHouseReportingBoundary {
             BigDecimal consumption,
             MeasurementQuality quality
     ) {
+    }
+
+    private record MeasurementEdgeRequest(long measurementId, boolean allowIncomplete) {
+    }
+
+    private record MeasurementEdges(MeasurementRow from, MeasurementRow to) {
     }
 
     private record AggregateRow(

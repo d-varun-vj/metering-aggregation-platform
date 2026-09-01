@@ -71,6 +71,53 @@ class ClickHouseExecutableContractTest {
                       AND name = 'value'
                     """))
                     .isEqualTo("Nullable(Decimal(76, 20))");
+            assertThat(singleString(statement, """
+                    SELECT type
+                    FROM system.columns
+                    WHERE database = currentDatabase()
+                      AND table = 'input_aggregate_15m_current'
+                      AND name = 'command_id'
+                    """))
+                    .isEqualTo("Nullable(String)");
+            assertThat(singleString(statement, """
+                    SELECT type
+                    FROM system.columns
+                    WHERE database = currentDatabase()
+                      AND table = 'measurement_aggregate_15m_current'
+                      AND name = 'command_id'
+                    """))
+                    .isEqualTo("Nullable(String)");
+        }
+    }
+
+    @Test
+    void acceptsLiveQuarterRowsWithoutOriginatingCommandProvenance() throws SQLException {
+        try (Connection connection = connection(); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    INSERT INTO input_aggregate_15m_current
+                    (
+                        client_id, input_id, read_time_utc, value, interpolated,
+                        command_id, calculation_run_id, calculation_version, created_at, updated_at
+                    )
+                    VALUES
+                    (
+                        3, 3000,
+                        toDateTime64('2025-01-01 00:00:00.000', 3, 'UTC'),
+                        CAST('12.00000000000000000000', 'Decimal(76, 20)'), 0,
+                        NULL, 'live-input-run', 1,
+                        toDateTime64('2025-01-01 00:00:01.000', 3, 'UTC'),
+                        toDateTime64('2025-01-01 00:00:01.000', 3, 'UTC')
+                    )
+                    """);
+            assertThat(singleLong(statement, """
+                    SELECT count()
+                    FROM input_aggregate_15m_current
+                    WHERE client_id = 3
+                      AND input_id = 3000
+                      AND isNull(command_id)
+                      AND calculation_run_id = 'live-input-run'
+                    """))
+                    .isEqualTo(1L);
         }
     }
 

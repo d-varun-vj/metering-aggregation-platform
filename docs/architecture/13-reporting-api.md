@@ -30,6 +30,7 @@ rpc GetInputValues(GetInputValuesRequest) returns (GetInputValuesResponse);
 rpc GetMeasurementReadings(GetMeasurementReadingsRequest) returns (GetMeasurementReadingsResponse);
 rpc GetMeasurementConsumptions(GetMeasurementConsumptionsRequest) returns (GetMeasurementConsumptionsResponse);
 rpc GetMeasurementData(GetMeasurementDataRequest) returns (GetMeasurementDataResponse);
+rpc GetMeasurementQuarterEdges(GetMeasurementQuarterEdgesRequest) returns (GetMeasurementQuarterEdgesResponse);
 rpc GetMeasurementAggregates(GetMeasurementAggregatesRequest) returns (GetMeasurementAggregatesResponse);
 ```
 
@@ -122,7 +123,11 @@ calculation modules.
 `adapters:clickhouse-reporting` implements the stateless storage/query boundary
 behind that future transport. It accepts an injected JDBC connection provider
 and returns generated response messages directly. It does not expose a server,
-own connection pooling, or depend on Spring.
+own connection pooling, or depend on Spring. It includes the source-verified
+quarter-edge operation: for every requested Measurement, return the earliest
+and latest current 15-minute rows within the inclusive UTC range. A request can
+include or exclude incomplete rows per Measurement; exclusion uses value
+incomplete quality, matching the legacy `INCOMPLETE_QUALITY = 1` predicate.
 
 ## Filtering rules
 

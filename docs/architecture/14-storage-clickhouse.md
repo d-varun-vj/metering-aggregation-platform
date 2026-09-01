@@ -103,12 +103,26 @@ boundary:
 - rejection of out-of-contract decimals and sub-millisecond timestamps before
   SQL execution;
 - correction writes through increasing `calculation_version`;
+- mandatory calculation run/version provenance with nullable originating
+  command provenance for live quarter writes;
+- prevalidated Input, Measurement, and rollup batch writes using one connection
+  per operation and one prepared statement per populated target table;
 - current-row reads using version/update ordering and `LIMIT 1 BY`, avoiding
   unconditional `FINAL` queries;
 - mandatory client/identifier scoping and inclusive range predicates; and
 - exact nullable decimal and UTC/local/timezone mapping to reporting protobufs.
 
-Connection pooling, schema migration orchestration, batch writes, deletion
-markers, and retention operations remain outside this boundary. The current
-DDL has no tombstone marker, so deletion semantics must be designed explicitly
-rather than represented as a zero/null replacement row.
+Connection pooling remains outside this library boundary but is required in the
+later reporting/runtime milestone. That runtime will inject pooled JDBC
+connections through `SqlConnectionProvider`, own pool lifecycle/configuration,
+and evaluate isolated read/write capacity. The adapter now provides a JDK-only
+`DataSourceConnectionProvider` convenience bridge without selecting or owning
+a pool implementation. Closing an adapter-borrowed connection remains the
+return-to-pool boundary.
+
+Schema migration orchestration, deletion markers, retention operations, and
+throughput/load benchmarking remain outside this boundary.
+The current DDL has no tombstone marker, so deletion semantics must be designed
+explicitly rather than represented as a zero/null replacement row. A mixed
+rollup batch is not transactionally atomic across its separate target tables;
+versioned writes provide retry safety.

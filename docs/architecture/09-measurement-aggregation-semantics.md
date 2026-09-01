@@ -93,7 +93,7 @@ consumption_incomplete_quality_percent
 quality_percent
 calculation_run_id
 calculation_version
-command_id/job_id
+command_id/job_id (optional originating request provenance)
 created_at
 updated_at
 ```

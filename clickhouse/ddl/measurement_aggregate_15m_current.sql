@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS measurement_aggregate_15m_current
     -- Convenience only. Detailed fields above are authoritative.
     quality_percent Decimal(13, 10),
 
-    command_id String,
+    -- Optional originating command/request. Live aggregation has no command.
+    command_id Nullable(String),
     calculation_run_id String,
     calculation_version UInt64,
 

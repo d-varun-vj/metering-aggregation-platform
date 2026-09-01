@@ -1,7 +1,7 @@
 # Metering Aggregation Platform — Implementation Status
 
-> Verified 2026-07-26 against branch `main`, HEAD `2d46b44`, the current
-> working tree, all seven repository commits, the supplied CSV exports, and
+> Verified 2026-08-07 against branch `main`, HEAD `4248300`, the current
+> working tree, all eight repository commits, the supplied CSV exports, and
 > read-only legacy source at `../rhino-energy/aggregator`. No commit or push was
 > performed.
 
@@ -12,13 +12,14 @@ for Input and Measurement 15-minute aggregates and Measurement
 hourly/daily/monthly/yearly rollups. Thirteen golden scenarios now match
 independently derived legacy results. Generated Java 17 reporting messages and
 all six ClickHouse DDLs are executable contracts. A stateless Java 17 JDBC
-boundary now writes and reads those contracts. The clean build runs 100 passing
-tests.
+boundary now writes and reads those contracts, including source-verified
+Measurement quarter edges. The clean build runs 122 passing tests.
 
 The distributed platform is not implemented: there are no Kafka/Flink jobs,
 metadata projector, object-storage adapter, networked reporting service, or
-reprocessing orchestrator. The ClickHouse boundary does not own connection
-pooling, transport, or process lifecycle.
+reprocessing orchestrator. `services:reporting-runtime` owns separately
+configurable ClickHouse read/write pools, but transport and process hosting are
+not implemented.
 
 ## Original architecture goal
 
@@ -129,7 +130,8 @@ stateless JDBC boundary.
 | `libs:quality-core` | Scale-10 quality percentage and rollup helpers |
 | `libs:aggregation-core` | Input, Measurement, and rollup pure calculations |
 | `contracts:reporting-proto` | Generated Java 17 protobuf messages and descriptors |
-| `adapters:clickhouse-reporting` | Strict six-table writes and five stateless protobuf read boundaries |
+| `adapters:clickhouse-reporting` | Prevalidated batched six-table writes, six stateless protobuf read boundaries, and a JDK DataSource bridge |
+| `services:reporting-runtime` | HikariCP read/write pools, environment configuration, lifecycle, health, and utilization snapshots |
 | `tests:legacy-compatibility` | Properties/TSV/CSV loader and exact 13-scenario golden comparisons |
 | `tests:storage-contract` | Static contracts plus executable pinned-ClickHouse DDL/decimal/null/time tests |
 | `clickhouse/ddl` | Six executable aggregate schemas |
@@ -167,8 +169,10 @@ Stateless storage/reporting boundary:
 
 - `adapters/clickhouse-reporting/build.gradle.kts`;
 - injected SQL connection provider and immutable write metadata/dimensions;
+- JDK-only `DataSourceConnectionProvider` for runtime-owned connection pools;
+- immutable Input, Measurement, and rollup batch write envelopes;
 - strict metering/quality/time contracts;
-- six-table aggregate writer;
+- prevalidated six-table aggregate batch writer with singleton delegates;
 - Input, Measurement reading, consumption, combined, 15-minute, and rollup
   protobuf query mappings;
 - focused validation and pinned-ClickHouse integration tests.
@@ -251,13 +255,18 @@ from the new calculator.
 | `ClickHouseRollupQualityPrecisionTest` | 2 |
 | `ReportingDecimalContractTest` | 1 |
 | `ReportingProtoRoundTripTest` | 3 |
-| `ClickHouseExecutableContractTest` | 3 |
+| `ClickHouseExecutableContractTest` | 4 |
 | `ClickHouseDecimalContractTest` | 4 |
 | `ClickHouseReportingBoundaryValidationTest` | 3 |
-| `ClickHouseReportingBoundaryIntegrationTest` | 5 |
-| **Total** | **100** |
+| `ClickHouseAggregateWriterValidationTest` | 5 |
+| `DataSourceConnectionProviderTest` | 3 |
+| `ClickHouseReportingBoundaryIntegrationTest` | 8 |
+| `ReportingRuntimeConfigurationTest` | 3 |
+| `ClickHouseReportingRuntimeTest` | 4 |
+| `ClickHouseReportingRuntimeIntegrationTest` | 1 |
+| **Total** | **122** |
 
-Result: 100 passed, 0 failed, 0 errors, 0 skipped.
+Result: 122 passed, 0 failed, 0 errors, 0 skipped.
 
 ## Tests currently failing
 
@@ -267,13 +276,14 @@ None.
 
 - No gRPC/HTTP reporting server, pagination, streaming transport, or export
   implementation.
-- No connection pool configuration, schema migration runner, batch writer, or
-  throughput/load evidence.
+- No gRPC/HTTP service host, schema migration runner, or ClickHouse-backed
+  throughput/load evidence. Production pool sizing remains deferred until that
+  evidence exists.
 - No deletion/tombstone contract for correction-driven removal or orphan
   cleanup.
 - No Kafka/Flink/object-storage/metadata/reprocessing implementation.
 - No legacy API/database rollup export; rollup golden provenance is code/SQL.
-- Partial-range aggregate response edge plans need more export-backed fixtures.
+- Partial-range aggregate response plans need more export-backed fixtures.
 - Persistence update/delete/orphan behavior remains future adapter work and is
   deliberately outside calculation compatibility.
 
@@ -281,8 +291,10 @@ None.
 
 - Aggregate-series summary quality is intentionally unset until partial-range
   and wholly absent-bucket denominator behavior has legacy export evidence.
-- One-connection/one-row writes are correctness-first and are not yet suitable
-  for production ingestion throughput without batching.
+- Mixed rollup batches are not transactionally atomic across their four target
+  tables; retry safety depends on stable logical keys and calculation versions.
+- Batch sizes and sustained ClickHouse throughput have not yet been benchmarked,
+  so runtime callers will still need bounded/configurable batch limits.
 - The full build now requires access to a Docker daemon for pinned ClickHouse
   contract execution.
 - Day/month/year legacy quality truncation is intentionally preserved but is a
@@ -307,6 +319,8 @@ None.
 | Decimal strings plus wide ClickHouse Decimal | Prevent binary floating-point and scale loss |
 | Generated contract plus pinned executable DDL gate | Proves wire presence and real database behavior before adapter code depends on either |
 | Select current version before completeness filtering | Prevents asynchronous ClickHouse merges or older complete rows from changing the visible response |
+| Optional originating command provenance | Live/event-triggered calculations do not have commands; calculation run/version remain the mandatory audit and replacement fields |
+| Prevalidate then batch versioned writes | Validation failures cause no database writes; one connection per operation reduces overhead while stable versions make uncertain retries safe |
 | Leave unverified aggregate summary quality unset | Avoids inventing partial-range/absent-bucket behavior while preserving four authoritative point qualities |
 | Keep calculation modules framework-free Java 17 | Allows reuse by future Flink and bounded jobs without adapter coupling |
 
@@ -327,11 +341,12 @@ None.
 1. Add legacy exports/fixtures for partial aggregate ranges and wholly absent
    buckets.
 2. Resolve and test aggregate-series summary quality fields.
-3. Add a protobuf contract for quarter-edge responses and validate it against
-   legacy source/export evidence.
+3. Run ClickHouse-backed recovery and load tests before setting pool/batch
+   production defaults, and export the runtime health/pool snapshots through
+   application metrics.
 4. Add a thin stateless gRPC service transport with limits and streaming around
-   the existing boundary.
-5. Keep Kafka/Flink and changes to verified aggregation calculations outside
+   the pooled existing boundary.
+6. Keep Kafka/Flink and changes to verified aggregation calculations outside
    that bounded milestone.
 
 ## Build and test commands

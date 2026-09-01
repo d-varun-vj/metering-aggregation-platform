@@ -36,6 +36,12 @@ For each 15-minute timestamp:
 5. otherwise mark it interpolated only when the gap between readings is
    strictly greater than `floor(input_interval_seconds * 1.5)`
 
+For compatibility, an exact non-first reading still uses the preceding
+raw-reading segment's two-step interpolation arithmetic: round the delta to
+scale 10 `HALF_UP`, add the preceding raw value, then round the result to scale
+10 `HALF_UP`. Its `interpolated` flag remains `false`; the flag identifies a
+gap-filled quarter rather than whether interpolation arithmetic was used.
+
 Input interval may be used for gap/interpolation behaviour but must not be used as the quality denominator.
 
 Boundary readings before and after the requested range are required.
@@ -99,7 +105,7 @@ value
 interpolated
 calculation_run_id
 calculation_version
-command_id/job_id
+command_id/job_id (optional originating request provenance)
 created_at
 updated_at
 ```

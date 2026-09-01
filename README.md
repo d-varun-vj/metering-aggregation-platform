@@ -14,9 +14,12 @@ golden harness compares 13 scenarios with legacy source-derived or database
 export expectations. The reporting protobuf now generates a Java 17 contract
 artifact, and executable contract tests run all six DDLs against pinned
 ClickHouse `26.4.4.38`. A stateless Java 17 JDBC boundary now writes the six
-aggregate tables and serves Input, Measurement, and rollup protobuf reads with
-legacy-compatible endpoint filtering. Runtime Kafka/Flink and a networked
-Reporting Service have not started. Architecture is under
+aggregate tables with prevalidated batches and serves Input, Measurement, and
+rollup protobuf reads plus source-verified Measurement quarter edges with
+legacy-compatible endpoint filtering. The Java 17
+reporting runtime owns separately configurable HikariCP read/write pools and
+injects them through the JDK `DataSource` bridge. Runtime Kafka/Flink, gRPC,
+and an application host have not started. Architecture is under
 `docs/architecture`, decisions under `docs/decisions`, the source protobuf is
 under `proto`, and ClickHouse schemas are under `clickhouse/ddl`.
 

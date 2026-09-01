@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS input_aggregate_15m_current
 
     interpolated UInt8,
 
-    command_id String,
+    -- Optional originating command/request. Live aggregation has no command.
+    command_id Nullable(String),
     calculation_run_id String,
     calculation_version UInt64,
 

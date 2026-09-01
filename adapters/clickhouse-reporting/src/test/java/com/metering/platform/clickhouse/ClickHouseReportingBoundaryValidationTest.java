@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import com.metering.aggregation.reporting.v1.GetInputValuesRequest;
 import com.metering.aggregation.reporting.v1.GetMeasurementAggregatesRequest;
+import com.metering.aggregation.reporting.v1.GetMeasurementQuarterEdgesRequest;
+import com.metering.aggregation.reporting.v1.MeasurementQuarterEdgeRequest;
 import com.metering.aggregation.reporting.v1.TimeRange;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +55,28 @@ class ClickHouseReportingBoundaryValidationTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> boundary.getMeasurementAggregates(request))
                 .withMessageContaining("15m, hourly, daily, monthly, yearly");
+    }
+
+    @Test
+    void rejectsEmptyOrDuplicateQuarterEdgeMeasurementsBeforeOpeningAConnection() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> boundary.getMeasurementQuarterEdges(
+                        GetMeasurementQuarterEdgesRequest.newBuilder()
+                                .setClientId(1)
+                                .setRange(range("2025-01-01T00:00:00Z", "2025-01-01T01:00:00Z"))
+                                .build()))
+                .withMessageContaining("measurements must not be empty");
+
+        GetMeasurementQuarterEdgesRequest duplicateMeasurements = GetMeasurementQuarterEdgesRequest.newBuilder()
+                .setClientId(1)
+                .setRange(range("2025-01-01T00:00:00Z", "2025-01-01T01:00:00Z"))
+                .addMeasurements(MeasurementQuarterEdgeRequest.newBuilder().setMeasurementId(10))
+                .addMeasurements(MeasurementQuarterEdgeRequest.newBuilder().setMeasurementId(10).setAllowIncomplete(true))
+                .build();
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> boundary.getMeasurementQuarterEdges(duplicateMeasurements))
+                .withMessageContaining("same measurement more than once");
     }
 
     private GetInputValuesRequest inputRequest(String from, String to) {

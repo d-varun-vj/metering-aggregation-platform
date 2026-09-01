@@ -134,5 +134,7 @@ The first JDBC boundary is validated against the same pinned server for:
 - exact fixed-scale protobuf decimals and optional presence; and
 - repeated Europe/Warsaw local-hour identity through distinct UTC instants.
 
-Aggregate-series summary quality and quarter-edge responses remain outside
-this baseline until the existing partial-range evidence gap is resolved.
+Aggregate-series summary quality remains outside this baseline until the
+existing partial-range evidence gap is resolved. Quarter-edge protobuf and
+adapter behavior are source-verified; API/database exports are still needed to
+claim universal endpoint equivalence.

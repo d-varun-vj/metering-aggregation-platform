@@ -40,6 +40,11 @@ Legacy ratios `1` and `0` correspond to target percentages `100` and `0`.
   timestamps against the UTC instant plus IANA `ZoneId`.
 - Write Input and Measurement 15-minute rows and all four Measurement rollup
   granularities using the checked-in six-table schema.
+- Expose immutable Input, Measurement, and rollup write envelopes. Validate a
+  complete batch before opening a connection; an empty batch is a no-op.
+- Execute each non-empty write operation on one connection with one JDBC batch
+  per populated target table. Group mixed rollups by granularity/table. Keep
+  single-row methods as compatibility delegates to singleton batches.
 - Resolve current rows by ordering calculation version and update time, then
   selecting one row per logical key with ClickHouse `LIMIT 1 BY`. Apply
   completeness filtering only after that current row is selected.
@@ -70,8 +75,13 @@ Legacy ratios `1` and `0` correspond to target percentages `100` and `0`.
   version has been written.
 - Database clients receive exact fixed-scale decimal strings and protobuf
   presence for nullable values and statistics.
-- The adapter performs one connection-scoped insert per write; batching and
-  throughput optimization remain later work and must preserve these mappings.
+- Input and Measurement batches use one prepared statement each. A mixed
+  rollup batch uses one connection and one prepared statement for each
+  populated granularity table.
+- Complete in-memory validation prevents validation errors from creating
+  partial database writes. ClickHouse does not provide cross-table transaction
+  atomicity for mixed rollups; callers retry using the same logical keys and
+  calculation versions after uncertain database/network failures.
 - Correction writes are supported through higher calculation versions.
   Deletion/tombstone behavior is not invented because the validated schema has
   no deletion marker; it remains a later bounded storage decision.

@@ -88,7 +88,35 @@ class ReportingProtoRoundTripTest {
                 .singleElement()
                 .satisfies(service -> {
                     assertThat(service.getName()).isEqualTo("ReportingService");
-                    assertThat(service.getMethods()).hasSize(9);
+                    assertThat(service.getMethods()).hasSize(10);
                 });
+    }
+
+    @Test
+    void preservesQuarterEdgeConfigurationAndOptionalEndpoints() throws Exception {
+        GetMeasurementQuarterEdgesRequest request = GetMeasurementQuarterEdgesRequest.newBuilder()
+                .setClientId(7)
+                .setRange(TimeRange.newBuilder()
+                        .setFromInclusive("2025-10-26T00:00:00Z")
+                        .setToInclusive("2025-10-26T02:00:00Z"))
+                .addMeasurements(MeasurementQuarterEdgeRequest.newBuilder()
+                        .setMeasurementId(701)
+                        .setAllowIncomplete(true))
+                .build();
+
+        GetMeasurementQuarterEdgesResponse response = GetMeasurementQuarterEdgesResponse.newBuilder()
+                .addMeasurements(MeasurementQuarterEdges.newBuilder()
+                        .setMeasurementId(701)
+                        .setFrom(MeasurementPoint.newBuilder()
+                                .setReadTimeUtc("2025-10-26T00:00:00Z")
+                                .setTimeZone("Europe/Warsaw")))
+                .build();
+
+        assertThat(GetMeasurementQuarterEdgesRequest.parseFrom(request.toByteArray())).isEqualTo(request);
+        MeasurementQuarterEdges decoded = GetMeasurementQuarterEdgesResponse.parseFrom(response.toByteArray())
+                .getMeasurements(0);
+        assertThat(decoded.hasFrom()).isTrue();
+        assertThat(decoded.hasTo()).isFalse();
+        assertThat(decoded.getFrom().getReadTimeUtc()).isEqualTo("2025-10-26T00:00:00Z");
     }
 }

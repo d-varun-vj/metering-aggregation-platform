@@ -6,10 +6,12 @@ Legacy calculation discrepancy resolution is complete for the currently
 identified source-proven cases. The pure-Java core, 13 golden scenarios,
 generated Java 17 reporting contract, and executable ClickHouse schema
 contracts pass a clean Java 17 build. The stateless ClickHouse storage/reporting
-boundary now writes all six aggregate tables and implements the five generated
-read request types. This is selected-fixture compatibility, not universal
-endpoint equivalence. No runtime Kafka, Flink, gRPC server, or application
-framework was introduced.
+boundary now writes all six aggregate tables and implements six generated read
+request types, including source-verified Measurement quarter edges. A Java 17
+reporting runtime owns separately configurable
+read/write HikariCP pools and injects them through the stateless boundary.
+This is selected-fixture compatibility, not universal endpoint equivalence. No
+runtime Kafka, Flink, gRPC server, or application framework was introduced.
 
 ## Compatibility changes completed
 
@@ -18,6 +20,9 @@ framework was introduced.
 - `InputAggregator` preserves the shared legacy single-reading exception.
 - Incremental Input gap classification excludes quarters that equal a real
   boundary reading and uses the strict legacy threshold without floating point.
+- Exact non-first incremental Input readings preserve the legacy
+  previous-to-current two-step scale-10 `HALF_UP` calculation while retaining
+  `interpolated=false`.
 - Equal canonical duplicate values collapse; conflicting duplicate values are
   rejected because legacy source defines no deterministic winner.
 - `MeasurementAggregator` retains quarters whose active Input contributions
@@ -37,6 +42,9 @@ ADR-0016 records the rollup compatibility decision. ADR-0017 records the
 lossless decimal storage/wire decision. ADR-0018 records the executable
 contract gate before production adapters. ADR-0019 records the stateless JDBC
 boundary, current-version selection, and endpoint-specific filtering.
+ADR-0020 records that command/request provenance is optional for live quarter
+writes while calculation run/version provenance remains mandatory. ADR-0021
+records the reporting runtime's HikariCP read/write pool decision.
 
 ## Golden fixture inventory
 
@@ -73,8 +81,18 @@ now pass the ordinary exact golden comparator.
   prove wide-decimal scale, scale-10 quality, null consumption/statistics,
   UTC/local boundaries, and distinct repeated Warsaw-hour identities.
 - `adapters:clickhouse-reporting` validates decimals/timestamps before writes,
-  writes Input/Measurement quarter rows and four rollup granularities, resolves
-  current calculation versions, and maps five read operations to protobuf.
+  fully validates batches before opening a connection, writes Input/Measurement
+  quarter rows and four rollup granularities, resolves current calculation
+  versions, and maps six read operations to protobuf.
+- Input and Measurement quarter rows accept nullable `command_id` provenance;
+  live calculations do not fabricate commands, while supplied historical
+  command identifiers remain stored.
+- Empty batches are no-ops. Each non-empty operation uses one connection;
+  mixed rollups use one prepared statement per populated granularity table.
+  Single-row APIs delegate to the same batch path.
+- `DataSourceConnectionProvider` now adapts any runtime-owned JDK `DataSource`
+  to `SqlConnectionProvider`; the adapter still owns no concrete pool,
+  configuration, metrics, or lifecycle.
 - Reading, consumption, and combined completeness predicates match the
   normalized legacy repository conditions. Aggregate filtering follows the
   documented consumption-oriented target contract.
@@ -88,15 +106,18 @@ now pass the ordinary exact golden comparator.
 :tests:legacy-compatibility:test  BUILD SUCCESSFUL
 :contracts:reporting-proto:test   BUILD SUCCESSFUL
 :adapters:clickhouse-reporting:test BUILD SUCCESSFUL
+:services:reporting-runtime:test   BUILD SUCCESSFUL
 :tests:storage-contract:test      BUILD SUCCESSFUL
 ./gradlew clean test              BUILD SUCCESSFUL
 ```
 
-The clean build executed 100 tests: 100 passed, 0 failed, 0 errored, and 0 were
-skipped. Dependency reports keep the calculation modules free of application
-frameworks. The generated contract depends only on protobuf Java at runtime.
-The new adapter depends on the domain/contract modules plus the ClickHouse JDBC
-driver; Testcontainers remains test-only.
+The clean build executed 123 tests: 123 passed, 0 failed, 0 errored, and 0 were
+skipped. This includes eight reporting-runtime tests and three quarter-edge
+contract/boundary tests. Dependency reports keep the calculation modules free
+of application frameworks.
+The generated contract depends only on protobuf Java at runtime. The new adapter
+depends on the domain/contract modules plus the ClickHouse JDBC driver;
+Testcontainers remains test-only.
 
 ## Remaining evidence limits
 
@@ -122,9 +143,16 @@ Expand response compatibility evidence before adding network transport:
 
 1. obtain legacy partial-range and wholly absent-bucket aggregate exports;
 2. resolve the aggregate-series summary quality denominator and add fixtures;
-3. represent and validate quarter-edge responses in the protobuf;
+3. add ClickHouse-backed recovery, exhaustion, and load tests before setting
+   production pool and batch defaults;
 4. then add a thin gRPC transport around the stateless boundary;
 5. do not change the verified aggregation calculators.
+
+The runtime owns HikariCP `7.1.0`, pool lifecycle, environment configuration,
+read/write separation, basic health, and pool utilization snapshots. Production
+sizing remains deferred until ClickHouse-backed load evidence exists. The
+existing `SqlConnectionProvider` injection point keeps the adapter independent
+of the pool lifecycle.
 
 Keep Kafka/Flink aggregation jobs outside that milestone.
 

@@ -21,6 +21,7 @@ include(
     "libs:time-bucket-core",
     "libs:quality-core",
     "libs:aggregation-core",
+    "services:reporting-runtime",
     "tests:legacy-compatibility",
     "tests:storage-contract"
 )

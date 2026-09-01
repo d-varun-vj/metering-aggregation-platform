@@ -67,6 +67,22 @@ class InputAggregatorTest {
     }
 
     @Test
+    void preservesLegacyTwoStepRoundingForAnExactNonFirstReading() {
+        InputAggregate15m aggregate = aggregator.aggregate(
+                input(MetricBehaviour.INCREMENTAL, BigDecimal.ZERO),
+                List.of(
+                        reading("2026-09-01T12:45:00Z", "325729.992719367143486000"),
+                        reading("2026-09-01T13:45:00Z", "325730.992719344791744200")
+                ),
+                Instant.parse("2026-09-01T13:45:00Z"),
+                Instant.parse("2026-09-01T13:45:00Z")
+        ).get(0);
+
+        assertThat(aggregate.baseValue()).isEqualByComparingTo("325730.9927193447");
+        assertThat(aggregate.interpolated()).isFalse();
+    }
+
+    @Test
     void doesNotClassifyAnActualReadingAsInterpolatedEvenAcrossALargeGap() {
         InputMetadata input = input(MetricBehaviour.INCREMENTAL, BigDecimal.ZERO);
 

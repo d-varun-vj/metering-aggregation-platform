@@ -11,6 +11,7 @@ service ReportingService {
   rpc GetMeasurementReadings(GetMeasurementReadingsRequest) returns (GetMeasurementReadingsResponse);
   rpc GetMeasurementConsumptions(GetMeasurementConsumptionsRequest) returns (GetMeasurementConsumptionsResponse);
   rpc GetMeasurementData(GetMeasurementDataRequest) returns (GetMeasurementDataResponse);
+  rpc GetMeasurementQuarterEdges(GetMeasurementQuarterEdgesRequest) returns (GetMeasurementQuarterEdgesResponse);
   rpc GetMeasurementAggregates(GetMeasurementAggregatesRequest) returns (GetMeasurementAggregatesResponse);
   rpc StreamMeasurementAggregates(GetMeasurementAggregatesRequest) returns (stream MeasurementAggregateBatch);
   rpc CreateReportExport(CreateReportExportRequest) returns (CreateReportExportResponse);
@@ -109,6 +110,27 @@ message GetMeasurementDataRequest {
 
 message GetMeasurementDataResponse {
   repeated MeasurementSeries series = 1;
+}
+
+message MeasurementQuarterEdgeRequest {
+  uint64 measurement_id = 1;
+  bool allow_incomplete = 2;
+}
+
+message GetMeasurementQuarterEdgesRequest {
+  uint64 client_id = 1;
+  TimeRange range = 2;
+  repeated MeasurementQuarterEdgeRequest measurements = 3;
+}
+
+message MeasurementQuarterEdges {
+  uint64 measurement_id = 1;
+  optional MeasurementPoint from = 2;
+  optional MeasurementPoint to = 3;
+}
+
+message GetMeasurementQuarterEdgesResponse {
+  repeated MeasurementQuarterEdges measurements = 1;
 }
 
 message MeasurementSeries {
